@@ -4,6 +4,8 @@ public interface IUnitOfWork : IDisposable
 {
     IArtistRepository Artist { get; }
     ITrackRepository Track { get; }
+    IDspRepository Dsp { get; }
+    ITrackDistributionRepository TrackDistribution { get; }
     IGenericRepository<TEntity> Repository<TEntity>() where TEntity : class;
     int Save();
     Task SaveAsync();

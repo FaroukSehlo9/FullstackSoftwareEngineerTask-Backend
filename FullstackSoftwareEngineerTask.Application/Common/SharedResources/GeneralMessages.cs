@@ -15,4 +15,15 @@ public class GeneralMessages
     public const string TrackInputInvalid = nameof(TrackInputInvalid);
     public const string TrackArtistNotFound = nameof(TrackArtistNotFound);
     public const string TrackIsrcAlreadyExists = nameof(TrackIsrcAlreadyExists);
+    public const string TrackNotFound = nameof(TrackNotFound);
+    public const string TrackDistributionSubmitted = nameof(TrackDistributionSubmitted);
+    public const string TrackDistributionInputInvalid = nameof(TrackDistributionInputInvalid);
+    public const string TrackDistributionInvalidDsps = nameof(TrackDistributionInvalidDsps);
+    public const string TrackAlreadyDistributed = nameof(TrackAlreadyDistributed);
+    public const string TrackStatusUpdated = nameof(TrackStatusUpdated);
+    public const string TrackDetailsRetrieved = nameof(TrackDetailsRetrieved);
+    public const string EnumsRetrieved = nameof(EnumsRetrieved);
+    public const string EnumRetrieved = nameof(EnumRetrieved);
+    public const string EnumNotFound = nameof(EnumNotFound);
+    public const string DspListRetrieved = nameof(DspListRetrieved);
 }

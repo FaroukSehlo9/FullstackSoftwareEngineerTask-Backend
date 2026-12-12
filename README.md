@@ -6,7 +6,7 @@ A .NET 10 Clean Architecture API for a MENA music catalog, built with ASP.NET Co
 
 The solution contains five projects:
 
-- `FullstackSoftwareEngineerTask.Domain` — Artist and Track entities, audit base types, enums, and repository contracts.
+- `FullstackSoftwareEngineerTask.Domain` — Artist, Track, DSP, and TrackDistribution entities, audit base types, enums, and repository contracts.
 - `FullstackSoftwareEngineerTask.Application` — feature services, DataAnnotations DTOs, `GeneralResponse<T>`, mapping profiles, and localized messages.
 - `FullstackSoftwareEngineerTask.Infrastructure` — EF Core persistence, repositories, UnitOfWork, migrations, and `DatabaseSeeder`.
 - `FullstackSoftwareEngineerTask.API` — HTTP controllers, JWT authorization, request localization, Swagger, and middleware.
@@ -57,8 +57,17 @@ An unauthenticated or invalid-token request to a protected endpoint returns HTTP
 | `GET` | `/api/Auth/Me` | Anonymous | Return the current claim name or `null`. |
 | `GET` | `/api/artists` | Anonymous | List artists. |
 | `POST` | `/api/artists` | Bearer JWT | Validate and create an artist. |
-| `GET` | `/api/tracks?artistId=&genre=&status=` | Anonymous | List tracks with optional Artist, genre, and status filters. |
+| `GET` | `/api/tracks?artistId=&genre=&status=` | Anonymous | List tracks with optional Artist, genre, and status filters; each track includes `artistId` and `artistName`. |
 | `POST` | `/api/tracks` | Bearer JWT | Validate and create a track. |
+| `GET` | `/api/tracks/{id}` | Anonymous | Return track details, including `artistId`, `artistName`, and DSP distribution statuses. |
+| `GET` | `/api/tracks/{id}/details` | Anonymous | Return core track fields, an `artists` list with ArtistDto details, and a `dsps` list with DSP and distribution details. |
+| `POST` | `/api/tracks/{id}/distribute` | Bearer JWT | Submit a track to one or more DSPs. A Draft track becomes Submitted; duplicate track/DSP submissions are rejected. |
+| `PATCH` | `/api/tracks/{id}/status` | Bearer JWT | Update the track status (`Draft`, `Submitted`, or `Distributed`). |
+| `GET` | `/api/dsps` | Anonymous | List DSP IDs and names in `GeneralResponse<List<DspDto>>`, with `resourceCount`. |
+| `GET` | `/api/Enums` | Anonymous | List CommonEnums enum names and values. |
+| `GET` | `/api/Enums/{enumName}` | Anonymous | Look up an enum name case-insensitively. |
+| `GET` | `/api/Enums/TrackStatus` | Anonymous | Return TrackStatus values; shown as an explicit operation under the `Enums` Swagger tag. |
+| `GET` | `/api/Enums/DistributionStatus` | Anonymous | Return DistributionStatus values; shown as an explicit operation under the `Enums` Swagger tag. |
 
 Successful and feature-level error responses use `GeneralResponse<T>`. Artist email and Track ISRC values are trimmed and checked for uniqueness; Track ISRC is normalized to uppercase. Track status values are `Draft`, `Submitted`, and `Distributed`.
 
@@ -66,9 +75,15 @@ Successful and feature-level error responses use `GeneralResponse<T>`. Artist em
 
 `Track` inherits the shared `Auditable` base and contains `Id`, `Title`, required `ArtistId`, unique `Isrc`, `ReleaseDate` (`DateOnly`), `Genre`, and `Status`, plus the creation audit fields `CreatedBy` and `CreatedAtUtc`. `ArtistId` is a foreign key to `Artist`. `TrackStatus` is defined in `FullstackSoftwareEngineerTask.Domain.Helpers.CommonEnums` under `Domain/Helpers/CommonEnums`, separate from the entity folder.
 
+`Dsp` has an `Id`, unique `Name` (seeded examples: Spotify, Apple Music, YouTube), and the `Auditable` creation fields. `TrackDistribution` has an `Id`, `TrackId`, `DspId`, UTC `SubmittedAt`, `DistributionStatus` (`Pending`, `Live`, `Rejected`) from `CommonEnums`, and the same creation audit fields. Each distribution links a Track and a DSP, and a track can have at most one distribution for a given DSP.
+
+Track list and single-track responses include both `ArtistId` and the related `ArtistName`. The dedicated full-details response at `GET /api/tracks/{id}/details` returns the track fields, the associated artist's `ArtistDto` in `artists`, and its DSP distribution information in `dsps` (`DspId`, `DspName`, `DistributionId`, status, and submission time). `GET /api/dsps` provides the available DSP IDs and names in a localized `GeneralResponse<List<DspDto>>` with a resource count.
+
+`EnumsController` is anonymous and grouped under the `Enums` Swagger tag. It exposes the list and case-insensitive lookup routes plus explicit `TrackStatus` and `DistributionStatus` routes. All return the shared `GeneralResponse<T>` envelope with enum names and integer values.
+
 ## EF Core Migrations and Seeding
 
-The migrations currently include `20261212013649_AddArtistEntity` and `20261212032557_AddTrackEntity`. The Track migration creates the Track table, unique ISRC index, and required Artist foreign key. Migrations are not applied automatically.
+The migrations include `20261212013649_AddArtistEntity`, `20261212032557_AddTrackEntity`, and `AddDspAndTrackDistribution`. The DSP/distribution migration creates the DSP table with a unique name index and TrackDistribution with Track/DSP foreign keys and a unique `(TrackId, DspId)` constraint. Migrations are not applied automatically; apply them manually with `dotnet ef database update` when you choose to update a configured database.
 
 Generate a future migration from the solution root with:
 
@@ -82,7 +97,7 @@ Apply migrations only when you intentionally choose to update a configured datab
 dotnet ef database update --project FullstackSoftwareEngineerTask.Infrastructure --startup-project FullstackSoftwareEngineerTask.API
 ```
 
-At API startup, `DatabaseSeeder` idempotently adds three sample artists and nine linked sample tracks when missing. The tracks span Pop, Jazz, Arabic Pop, Electronic, Hip-Hop, Indie, and Classical Fusion, and cover `Draft`, `Submitted`, and `Distributed`. It checks normalized Artist emails and ISRCs before insertion, and does not create or migrate the database. If the schema is unavailable, startup logs that seeding was skipped; apply the migrations separately and restart the API.
+At API startup, `DatabaseSeeder` idempotently adds three sample artists, nine linked sample tracks, and three DSPs (Spotify, Apple Music, and YouTube) when missing. The tracks span Pop, Jazz, Arabic Pop, Electronic, Hip-Hop, Indie, and Classical Fusion, and cover `Draft`, `Submitted`, and `Distributed`. It checks normalized Artist emails, ISRCs, and DSP names before insertion, and does not create or migrate the database. If the schema is unavailable, startup logs that seeding was skipped; apply the migrations separately and restart the API.
 
 ## Tests
 
@@ -94,4 +109,4 @@ dotnet test FullstackSoftwareEngineerTask-Backend.slnx --no-restore
 
 API integration tests run in the `Testing` environment against an isolated SQLite in-memory database held open for the `WebApplicationFactory` lifetime. The fixture creates the schema and seeds it through `DatabaseSeeder`, so the tests do not require LocalDB. It also uses ephemeral data protection keys; error logging is guarded so logging-provider failures cannot mask API errors.
 
-Coverage includes login validation and JWT claims, open/protected endpoint access, structured localized 401 responses, Artist and Track validation/creation, duplicate checks, Track filters, bilingual messages, and idempotent seeding.
+Coverage includes login validation and JWT claims, open/protected endpoint access, structured localized 401 responses, Artist and Track validation/creation, duplicate checks, Track filters and full details, DSP listing, bilingual messages, and idempotent seeding.

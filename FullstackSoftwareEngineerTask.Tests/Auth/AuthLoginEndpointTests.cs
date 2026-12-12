@@ -132,7 +132,7 @@ public class AuthApiFactory : WebApplicationFactory<Program>
                 ["JwtSettings:ExpirationMinutes"] = "10",
                 ["JwtSettings:DevelopmentUser"] = Username,
                 ["JwtSettings:DevelopmentPassword"] = Password,
-                ["Swagger:Enabled"] = "false"
+                ["Swagger:Enabled"] = "true"
             }));
         builder.ConfigureTestServices(services =>
         {

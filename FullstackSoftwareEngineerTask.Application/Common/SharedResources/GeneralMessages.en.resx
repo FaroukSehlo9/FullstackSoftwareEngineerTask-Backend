@@ -17,4 +17,15 @@
   <data name="TrackInputInvalid" xml:space="preserve"><value>Provide valid track details.</value></data>
   <data name="TrackArtistNotFound" xml:space="preserve"><value>The selected artist was not found.</value></data>
   <data name="TrackIsrcAlreadyExists" xml:space="preserve"><value>A track with this ISRC already exists.</value></data>
+  <data name="TrackNotFound" xml:space="preserve"><value>Track not found.</value></data>
+  <data name="TrackDetailsRetrieved" xml:space="preserve"><value>Track details retrieved.</value></data>
+  <data name="TrackDistributionSubmitted" xml:space="preserve"><value>Track distribution submitted.</value></data>
+  <data name="TrackDistributionInputInvalid" xml:space="preserve"><value>Select at least one DSP.</value></data>
+  <data name="TrackDistributionInvalidDsps" xml:space="preserve"><value>One or more DSPs were not found.</value></data>
+  <data name="TrackAlreadyDistributed" xml:space="preserve"><value>Track has already been submitted to one or more selected DSPs.</value></data>
+  <data name="TrackStatusUpdated" xml:space="preserve"><value>Track status updated.</value></data>
+  <data name="EnumsRetrieved" xml:space="preserve"><value>Enums retrieved.</value></data>
+  <data name="EnumRetrieved" xml:space="preserve"><value>Enum retrieved.</value></data>
+  <data name="EnumNotFound" xml:space="preserve"><value>Enum not found.</value></data>
+  <data name="DspListRetrieved" xml:space="preserve"><value>DSPs retrieved.</value></data>
 </root>

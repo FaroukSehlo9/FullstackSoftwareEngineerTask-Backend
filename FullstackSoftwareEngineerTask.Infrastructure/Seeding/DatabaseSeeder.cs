@@ -44,6 +44,13 @@ public class DatabaseSeeder(IUnitOfWork unitOfWork)
         new() { Id = Guid.Parse("20000000-0000-0000-0000-000000000009"), ArtistId = Guid.Parse("10000000-0000-0000-0000-000000000003"), Title = "Saffron Sky", Isrc = "QZABC2600009", ReleaseDate = new DateOnly(2026, 9, 14), Genre = "Arabic Pop", Status = TrackStatus.Distributed }
     ];
 
+    private static readonly Dsp[] SeedDsps =
+    [
+        new() { Id = Guid.Parse("30000000-0000-0000-0000-000000000001"), Name = "Spotify" },
+        new() { Id = Guid.Parse("30000000-0000-0000-0000-000000000002"), Name = "Apple Music" },
+        new() { Id = Guid.Parse("30000000-0000-0000-0000-000000000003"), Name = "YouTube" }
+    ];
+
     public async Task<int> SeedAsync()
     {
         var existingEmails = unitOfWork.Artist.Query()
@@ -81,6 +88,21 @@ public class DatabaseSeeder(IUnitOfWork unitOfWork)
         if (seededTracks > 0)
             await unitOfWork.SaveAsync();
 
-        return insertedCount + seededTracks;
+        var existingDspNames = unitOfWork.Dsp.Query().Select(dsp => dsp.Name.Trim().ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
+        var seededDsps = 0;
+        foreach (var dsp in SeedDsps)
+        {
+            if (!existingDspNames.Add(dsp.Name.Trim().ToUpperInvariant()))
+                continue;
+            if (dsp.CreatedAtUtc == default)
+                dsp.CreatedAtUtc = DateTime.UtcNow;
+            await unitOfWork.Dsp.AddAsync(dsp);
+            seededDsps++;
+        }
+
+        if (seededDsps > 0)
+            await unitOfWork.SaveAsync();
+
+        return insertedCount + seededTracks + seededDsps;
     }
 }

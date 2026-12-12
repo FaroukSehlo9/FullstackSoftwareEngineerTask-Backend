@@ -12,6 +12,7 @@ public static class ApplicationExtensions
         services.AddScoped(typeof(IGenericService<>), typeof(GenericService<>));
         services.AddScoped<IArtistService, ArtistService>();
         services.AddScoped<ITrackService, TrackService>();
+        services.AddScoped<IDspService, DspService>();
         services.AddAutoMapper(_ => { }, typeof(TrackProfile).Assembly);
         return services;
     }

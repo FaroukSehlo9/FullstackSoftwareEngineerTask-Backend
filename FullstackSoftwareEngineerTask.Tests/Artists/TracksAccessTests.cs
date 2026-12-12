@@ -19,6 +19,9 @@ public class TracksAccessTests : IClassFixture<AuthApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.True(json.RootElement.GetProperty("resource").GetArrayLength() >= 9);
+        var desertLights = json.RootElement.GetProperty("resource").EnumerateArray()
+            .Single(track => track.GetProperty("title").GetString() == "Desert Lights");
+        Assert.Equal("Amal Al-Kuwari", desertLights.GetProperty("artistName").GetString());
 
         using var filtered = await _client.GetAsync("/api/tracks?artistId=10000000-0000-0000-0000-000000000001&genre=pop&status=Distributed");
         using var filteredJson = JsonDocument.Parse(await filtered.Content.ReadAsStringAsync());
@@ -36,6 +39,24 @@ public class TracksAccessTests : IClassFixture<AuthApiFactory>
         using var classicalResponse = await _client.GetAsync("/api/tracks?genre=Classical%20Fusion");
         using var classicalJson = JsonDocument.Parse(await classicalResponse.Content.ReadAsStringAsync());
         Assert.Equal(1, classicalJson.RootElement.GetProperty("resource").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("en", "DSPs retrieved.")]
+    [InlineData("ar", "تم استرجاع منصات التوزيع بنجاح.")]
+    public async Task GetDsps_IsAnonymousAndLocalizesResponse(string language, string expectedMessage)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/dsps");
+        request.Headers.AcceptLanguage.ParseAdd(language);
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(expectedMessage, json.RootElement.GetProperty("message").GetString());
+        Assert.Equal(3, json.RootElement.GetProperty("resourceCount").GetInt32());
+        Assert.Equal(new[] { "Apple Music", "Spotify", "YouTube" },
+            json.RootElement.GetProperty("resource").EnumerateArray().Select(dsp => dsp.GetProperty("name").GetString()));
     }
 
     [Fact]

@@ -57,6 +57,31 @@ namespace FullstackSoftwareEngineerTask.Infrastructure.Migrations
                     b.ToTable("Artists", (string)null);
                 });
 
+            modelBuilder.Entity("FullstackSoftwareEngineerTask.Domain.Entities.Dsp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Dsps", (string)null);
+                });
+
             modelBuilder.Entity("FullstackSoftwareEngineerTask.Domain.Entities.Track", b =>
                 {
                     b.Property<Guid>("Id")
@@ -103,6 +128,40 @@ namespace FullstackSoftwareEngineerTask.Infrastructure.Migrations
                     b.ToTable("Tracks", (string)null);
                 });
 
+            modelBuilder.Entity("FullstackSoftwareEngineerTask.Domain.Entities.TrackDistribution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DspId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("TrackId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DspId");
+
+                    b.HasIndex("TrackId", "DspId")
+                        .IsUnique();
+
+                    b.ToTable("TrackDistributions", (string)null);
+                });
+
             modelBuilder.Entity("FullstackSoftwareEngineerTask.Domain.Entities.Track", b =>
                 {
                     b.HasOne("FullstackSoftwareEngineerTask.Domain.Entities.Artist", "Artist")
@@ -112,6 +171,25 @@ namespace FullstackSoftwareEngineerTask.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Artist");
+                });
+
+            modelBuilder.Entity("FullstackSoftwareEngineerTask.Domain.Entities.TrackDistribution", b =>
+                {
+                    b.HasOne("FullstackSoftwareEngineerTask.Domain.Entities.Dsp", "Dsp")
+                        .WithMany()
+                        .HasForeignKey("DspId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FullstackSoftwareEngineerTask.Domain.Entities.Track", "Track")
+                        .WithMany()
+                        .HasForeignKey("TrackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Dsp");
+
+                    b.Navigation("Track");
                 });
 #pragma warning restore 612, 618
         }

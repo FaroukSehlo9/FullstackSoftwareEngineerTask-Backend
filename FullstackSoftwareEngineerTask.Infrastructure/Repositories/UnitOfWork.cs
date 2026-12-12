@@ -17,12 +17,18 @@ public class UnitOfWork : IUnitOfWork
         _context = context;
         Artist = new ArtistRepository(context);
         Track = new TrackRepository(context);
+        Dsp = new DspRepository(context);
+        TrackDistribution = new TrackDistributionRepository(context);
         _repositories[typeof(Artist)] = Artist;
         _repositories[typeof(Track)] = Track;
+        _repositories[typeof(Dsp)] = Dsp;
+        _repositories[typeof(TrackDistribution)] = TrackDistribution;
     }
 
     public IArtistRepository Artist { get; }
     public ITrackRepository Track { get; }
+    public IDspRepository Dsp { get; }
+    public ITrackDistributionRepository TrackDistribution { get; }
     public bool HasActiveTransaction => _transaction is not null;
 
     public IGenericRepository<TEntity> Repository<TEntity>() where TEntity : class

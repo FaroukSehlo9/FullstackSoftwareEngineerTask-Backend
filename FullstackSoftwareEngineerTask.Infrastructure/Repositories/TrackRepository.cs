@@ -16,9 +16,17 @@ public class TrackRepository : Repository<Track>, ITrackRepository
     public Task<bool> IsrcExistsAsync(string isrc) =>
         _context.Tracks.AnyAsync(track => track.Isrc == isrc);
 
+    public Task<Track?> GetByIdWithArtistAsync(Guid id) =>
+        _context.Tracks.Include(track => track.Artist).FirstOrDefaultAsync(track => track.Id == id);
+
+    public Task<Track?> GetFullDetailsByIdAsync(Guid id) =>
+        _context.Tracks
+            .Include(track => track.Artist)
+            .FirstOrDefaultAsync(track => track.Id == id);
+
     public async Task<List<Track>> GetAllAsync(Guid? artistId, string? genre, TrackStatus? status)
     {
-        var query = Query();
+        IQueryable<Track> query = Query().Include(track => track.Artist);
         if (artistId.HasValue)
             query = query.Where(track => track.ArtistId == artistId.Value);
         if (!string.IsNullOrWhiteSpace(genre))

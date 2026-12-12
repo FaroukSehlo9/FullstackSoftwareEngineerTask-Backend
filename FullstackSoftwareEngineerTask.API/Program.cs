@@ -9,6 +9,8 @@ using FullstackSoftwareEngineerTask.API.Utilities;
 using FullstackSoftwareEngineerTask.Application.Common.SharedResources;
 using FullstackSoftwareEngineerTask.Application.Communications;
 using System.Net;
+using System.Text.Json.Serialization;
+using FullstackSoftwareEngineerTask.Domain.Helpers.CommonEnums;
 var builder = WebApplication.CreateBuilder(args);
 var jwtKey = builder.Configuration["JwtSettings:Key"];
 var issuer = builder.Configuration["JwtSettings:Issuer"];
@@ -44,7 +46,12 @@ builder.Services.AddAuthorization(options =>
     options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
         .Build());
-builder.Services.AddControllers(options => options.Filters.AddService<FullstackSoftwareEngineerTask.API.ActionFilter.GeneralResponseFilter>());
+builder.Services.AddControllers(options => options.Filters.AddService<FullstackSoftwareEngineerTask.API.ActionFilter.GeneralResponseFilter>())
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter<TrackStatus>());
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter<DistributionStatus>());
+    });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {

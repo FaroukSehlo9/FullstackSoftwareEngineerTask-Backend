@@ -17,4 +17,15 @@
   <data name="TrackInputInvalid" xml:space="preserve"><value>يرجى إدخال بيانات مقطوعة صالحة.</value></data>
   <data name="TrackArtistNotFound" xml:space="preserve"><value>لم يتم العثور على الفنان المحدد.</value></data>
   <data name="TrackIsrcAlreadyExists" xml:space="preserve"><value>توجد مقطوعة بهذا الرقم الدولي بالفعل.</value></data>
+  <data name="TrackNotFound" xml:space="preserve"><value>لم يتم العثور على المقطوعة.</value></data>
+  <data name="TrackDetailsRetrieved" xml:space="preserve"><value>تم استرجاع تفاصيل المقطوعة.</value></data>
+  <data name="TrackDistributionSubmitted" xml:space="preserve"><value>تم إرسال المقطوعة للتوزيع.</value></data>
+  <data name="TrackDistributionInputInvalid" xml:space="preserve"><value>يرجى اختيار منصة توزيع واحدة على الأقل.</value></data>
+  <data name="TrackDistributionInvalidDsps" xml:space="preserve"><value>لم يتم العثور على منصة توزيع واحدة أو أكثر.</value></data>
+  <data name="TrackAlreadyDistributed" xml:space="preserve"><value>تم إرسال المقطوعة بالفعل إلى منصة توزيع واحدة أو أكثر من المنصات المحددة.</value></data>
+  <data name="TrackStatusUpdated" xml:space="preserve"><value>تم تحديث حالة المقطوعة.</value></data>
+  <data name="EnumsRetrieved" xml:space="preserve"><value>تم استرجاع التعدادات.</value></data>
+  <data name="EnumRetrieved" xml:space="preserve"><value>تم استرجاع التعداد.</value></data>
+  <data name="EnumNotFound" xml:space="preserve"><value>لم يتم العثور على التعداد.</value></data>
+  <data name="DspListRetrieved" xml:space="preserve"><value>تم استرجاع منصات التوزيع بنجاح.</value></data>
 </root>
