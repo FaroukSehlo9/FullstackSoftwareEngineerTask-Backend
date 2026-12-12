@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="FullstackSoftwareEngineerTask.API/FullstackSoftwareEngineerTask.API.csproj" />
+  <Project Path="FullstackSoftwareEngineerTask.Application/FullstackSoftwareEngineerTask.Application.csproj" />
+  <Project Path="FullstackSoftwareEngineerTask.Domain/FullstackSoftwareEngineerTask.Domain.csproj" />
+  <Project Path="FullstackSoftwareEngineerTask.Infrastructure/FullstackSoftwareEngineerTask.Infrastructure.csproj" />
+  <Project Path="FullstackSoftwareEngineerTask.Tests/FullstackSoftwareEngineerTask.Tests.csproj" />
+</Solution>
+

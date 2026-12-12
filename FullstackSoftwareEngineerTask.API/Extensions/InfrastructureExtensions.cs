@@ -1,0 +1,14 @@
+using Microsoft.EntityFrameworkCore;
+using FullstackSoftwareEngineerTask.Domain.IRepositories;
+using FullstackSoftwareEngineerTask.Infrastructure.Persistence;
+using FullstackSoftwareEngineerTask.Infrastructure.Repositories;
+namespace FullstackSoftwareEngineerTask.API.Extensions;
+public static class InfrastructureExtensions
+{
+    public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddDbContext<DBContext>(options => options.UseSqlServer(configuration.GetConnectionString("DefaultConnection")));
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        return services;
+    }
+}
