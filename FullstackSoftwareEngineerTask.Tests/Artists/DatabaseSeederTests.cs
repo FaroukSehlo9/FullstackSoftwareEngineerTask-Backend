@@ -1,5 +1,6 @@
 using FullstackSoftwareEngineerTask.Domain.Entities;
 using FullstackSoftwareEngineerTask.Domain.IRepositories;
+using FullstackSoftwareEngineerTask.Domain.Helpers.CommonEnums;
 using FullstackSoftwareEngineerTask.Infrastructure.Seeding;
 
 namespace FullstackSoftwareEngineerTask.Tests.Artists;
@@ -10,16 +11,20 @@ public class DatabaseSeederTests
     public async Task SeedAsync_WhenRunRepeatedly_DoesNotDuplicateArtists()
     {
         var repository = new FakeArtistRepository();
-        var unitOfWork = new FakeUnitOfWork(repository);
+        var trackRepository = new FakeTrackRepository();
+        var unitOfWork = new FakeUnitOfWork(repository, trackRepository);
         var seeder = new DatabaseSeeder(unitOfWork);
 
         var firstInsertedCount = await seeder.SeedAsync();
         var secondInsertedCount = await seeder.SeedAsync();
 
-        Assert.Equal(3, firstInsertedCount);
+        Assert.Equal(12, firstInsertedCount);
         Assert.Equal(0, secondInsertedCount);
         Assert.Equal(3, repository.Artists.Count);
-        Assert.Equal(1, unitOfWork.SaveChangesCalls);
+        Assert.Equal(9, trackRepository.Tracks.Count);
+        Assert.Equal(2, unitOfWork.SaveChangesCalls);
+        Assert.All(trackRepository.Tracks, track => Assert.Contains(repository.Artists, artist => artist.Id == track.ArtistId));
+        Assert.All(trackRepository.Tracks, track => Assert.NotEqual(default, track.CreatedAtUtc));
     }
 
     private class FakeArtistRepository : IArtistRepository
@@ -50,9 +55,23 @@ public class DatabaseSeederTests
             Task.FromResult(Artists.Any(artist => string.Equals(artist.Email.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase)));
     }
 
-    private class FakeUnitOfWork(FakeArtistRepository artists) : IUnitOfWork
+    private class FakeTrackRepository : ITrackRepository
+    {
+        public List<Track> Tracks { get; } = [];
+        public IQueryable<Track> Query() => Tracks.AsQueryable();
+        public Task<List<Track>> GetAllAsync() => Task.FromResult(Tracks.ToList());
+        public ValueTask<Track?> GetByIdAsync(object id, CancellationToken cancellationToken = default) => ValueTask.FromResult(Tracks.FirstOrDefault(track => track.Id.Equals(id)));
+        public Task AddAsync(Track entity, CancellationToken cancellationToken = default) { Tracks.Add(entity); return Task.CompletedTask; }
+        public void Update(Track entity) { }
+        public void Remove(Track entity) => Tracks.Remove(entity);
+        public Task<bool> IsrcExistsAsync(string isrc) => Task.FromResult(Tracks.Any(track => track.Isrc == isrc));
+        public Task<List<Track>> GetAllAsync(Guid? artistId, string? genre, TrackStatus? status) => Task.FromResult(Tracks.ToList());
+    }
+
+    private class FakeUnitOfWork(FakeArtistRepository artists, FakeTrackRepository tracks) : IUnitOfWork
     {
         public IArtistRepository Artist => artists;
+        public ITrackRepository Track => tracks;
         public int SaveChangesCalls { get; private set; }
         public bool HasActiveTransaction => false;
 

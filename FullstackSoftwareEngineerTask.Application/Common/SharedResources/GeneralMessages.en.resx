@@ -12,4 +12,9 @@
   <data name="UsernamePasswordRequired" xml:space="preserve"><value>Username and password are required.</value></data>
   <data name="InvalidUsernameOrPassword" xml:space="preserve"><value>Invalid username or password.</value></data>
   <data name="LoginSuccessful" xml:space="preserve"><value>Login successful.</value></data>
+  <data name="TrackCreated" xml:space="preserve"><value>Track created.</value></data>
+  <data name="TrackListRetrieved" xml:space="preserve"><value>Tracks retrieved.</value></data>
+  <data name="TrackInputInvalid" xml:space="preserve"><value>Provide valid track details.</value></data>
+  <data name="TrackArtistNotFound" xml:space="preserve"><value>The selected artist was not found.</value></data>
+  <data name="TrackIsrcAlreadyExists" xml:space="preserve"><value>A track with this ISRC already exists.</value></data>
 </root>

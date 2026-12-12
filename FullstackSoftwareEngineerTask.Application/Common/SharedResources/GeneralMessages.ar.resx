@@ -12,4 +12,9 @@
   <data name="UsernamePasswordRequired" xml:space="preserve"><value>اسم المستخدم وكلمة المرور مطلوبان.</value></data>
   <data name="InvalidUsernameOrPassword" xml:space="preserve"><value>اسم المستخدم أو كلمة المرور غير صحيحة.</value></data>
   <data name="LoginSuccessful" xml:space="preserve"><value>تم تسجيل الدخول بنجاح.</value></data>
+  <data name="TrackCreated" xml:space="preserve"><value>تم إنشاء المقطوعة بنجاح.</value></data>
+  <data name="TrackListRetrieved" xml:space="preserve"><value>تم استرجاع المقطوعات بنجاح.</value></data>
+  <data name="TrackInputInvalid" xml:space="preserve"><value>يرجى إدخال بيانات مقطوعة صالحة.</value></data>
+  <data name="TrackArtistNotFound" xml:space="preserve"><value>لم يتم العثور على الفنان المحدد.</value></data>
+  <data name="TrackIsrcAlreadyExists" xml:space="preserve"><value>توجد مقطوعة بهذا الرقم الدولي بالفعل.</value></data>
 </root>

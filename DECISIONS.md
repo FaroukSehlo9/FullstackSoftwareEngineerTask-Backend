@@ -17,7 +17,38 @@
   * Added xUnit tests in `FullstackSoftwareEngineerTask.Tests` for the stateless JWT login endpoint (`200`/`400`/`401` cases), `JwtSettingsValidator` startup validation, and `[Authorize]` bearer verification on `/api/Auth/Me`, so the authentication baseline is verified before building the domain features.
 
 ### Domain, Persistence, API & Frontend (Updated as built)
-* *To be updated across subsequent feature commits.*
+* **Artist and Track feature conventions:**
+  * Implemented Artist and Track through Domain, Application, Infrastructure, API, and Tests. Each feature uses `*Input` / `*Dto` types, DataAnnotations for input validation, feature repository contracts through `IUnitOfWork`, application services, and controllers returning `GeneralResponse<T>`.
+  * Reads are explicitly anonymous; create endpoints are protected by the API's fallback authorization policy. The configured development login remains `farouk` / `admin`; credentials and JWT signing keys can be overridden through local configuration.
+  * `Track` contains its title, required `ArtistId`, unique `Isrc`, `DateOnly` release date, genre, status, and inherited creation audit fields. Track rows reference an Artist through a required foreign key.
+  * `TrackStatus` (`Draft`, `Submitted`, `Distributed`) lives in `Domain/Helpers/CommonEnums/TrackStatus.cs` under `FullstackSoftwareEngineerTask.Domain.Helpers.CommonEnums`, rather than in `Entities`. The unused Application `CommonEnums.cs` placeholder enum (`CommonEnum.Unknown`) and nested `RoleType` were removed.
+  * `DatabaseSeeder` adds three artists and nine linked sample tracks idempotently, checking normalized Artist email and ISRC before insertion. The samples span Pop, Jazz, Arabic Pop, Electronic, Hip-Hop, Indie, and Classical Fusion and include all three status values. Seeding does not create or migrate the database.
+  * `GET /api/tracks` is anonymous and accepts optional `artistId`, `genre`, and `status` filters. `POST /api/tracks` is protected and validates the Artist foreign key and unique ISRC before saving.
+  * EF migrations are committed as schema artifacts and are applied manually. Current feature migrations are `20261212013649_AddArtistEntity` and `20261212032557_AddTrackEntity`; implementation and tests do not run `dotnet ef database update`.
+
+* **Simplified auditable base entity:**
+  * `Auditable` and `IAuditable` contain only `Id`, nullable `CreatedBy`, and `CreatedAtUtc`; update/modification timestamps were removed.
+  * `CreatedAtUtc` defaults to UTC at entity creation. Application `Add` services set it explicitly and assign `CreatedBy` from the authenticated user when available. Seeded records keep a null creator and receive a UTC timestamp if unset.
+  * The EF model, snapshot, and migrations match these creation audit fields.
+
+* **Clean contracts and extensible types:**
+  * Removed unnecessary `sealed` modifiers from classes and records so types remain straightforward to extend where needed.
+  * Artist service contracts use `GetAll()` and `Add(input, userId)` without cancellation tokens. Feature-specific Track repository and service methods also avoid unnecessary cancellation-token parameters; generic EF repository operations retain optional tokens where used.
+  * Services use repository methods for data access rather than embedding persistence details in controllers. DTO validation is expressed with standard DataAnnotations.
+
+* **Direct Artist email uniqueness:**
+  * Artist email is trimmed by the service, checked for duplicates through `IArtistRepository`, and protected by a unique index on `Artist.Email`.
+  * No separate `NormalizedEmail` column is maintained. The same pattern is used for normalized Track ISRC with a unique `Isrc` index.
+
+* **Bilingual resource localization and response envelopes:**
+  * Shared English and Arabic text lives in `GeneralMessages.en.resx` and `GeneralMessages.ar.resx`, accessed through `IStringLocalizer<GeneralMessages>` rather than a custom translation switch.
+  * `UseRequestLocalization` selects from `Accept-Language`, supports English and Arabic regional cultures, and defaults to English.
+  * JWT Bearer challenges return a localized `GeneralResponse<T>` JSON body with `success: false`, HTTP/status 401, null resource, and zero resource count, while retaining `WWW-Authenticate: Bearer`. Login and feature-level responses use the same envelope. `GET /api/Auth/Me` remains a plain claims response by design.
+
+* **Isolated integration testing:**
+  * `AuthApiFactory` runs the API in `Testing` against one open SQLite in-memory connection. It creates the EF schema and invokes `DatabaseSeeder`; API tests therefore do not depend on LocalDB or a pre-applied migration.
+  * The test host uses ephemeral data-protection keys. The error handler guards logging calls so Windows Event Log permission failures cannot replace the intended error response.
+  * Tests cover authentication, authorization, localization, feature writes/reads and filters, uniqueness and validation failures, and idempotent seeding.
 
 ---
 

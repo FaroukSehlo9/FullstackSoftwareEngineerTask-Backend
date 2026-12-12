@@ -10,4 +10,9 @@ public class GeneralMessages
     public const string UsernamePasswordRequired = nameof(UsernamePasswordRequired);
     public const string InvalidUsernameOrPassword = nameof(InvalidUsernameOrPassword);
     public const string LoginSuccessful = nameof(LoginSuccessful);
+    public const string TrackCreated = nameof(TrackCreated);
+    public const string TrackListRetrieved = nameof(TrackListRetrieved);
+    public const string TrackInputInvalid = nameof(TrackInputInvalid);
+    public const string TrackArtistNotFound = nameof(TrackArtistNotFound);
+    public const string TrackIsrcAlreadyExists = nameof(TrackIsrcAlreadyExists);
 }

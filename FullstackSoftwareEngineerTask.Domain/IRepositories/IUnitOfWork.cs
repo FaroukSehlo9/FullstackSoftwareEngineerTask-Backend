@@ -3,6 +3,7 @@ namespace FullstackSoftwareEngineerTask.Domain.IRepositories;
 public interface IUnitOfWork : IDisposable
 {
     IArtistRepository Artist { get; }
+    ITrackRepository Track { get; }
     IGenericRepository<TEntity> Repository<TEntity>() where TEntity : class;
     int Save();
     Task SaveAsync();
