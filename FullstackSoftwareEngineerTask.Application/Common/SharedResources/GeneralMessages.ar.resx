@@ -28,4 +28,11 @@
   <data name="EnumRetrieved" xml:space="preserve"><value>تم استرجاع التعداد.</value></data>
   <data name="EnumNotFound" xml:space="preserve"><value>لم يتم العثور على التعداد.</value></data>
   <data name="DspListRetrieved" xml:space="preserve"><value>تم استرجاع منصات التوزيع بنجاح.</value></data>
+  <data name="InvalidRequest" xml:space="preserve"><value>يوجد حقل واحد أو أكثر غير صالح في الطلب.</value></data>
+  <data name="RouteNotFound" xml:space="preserve"><value>لم يتم العثور على نقطة النهاية المطلوبة.</value></data>
+  <data name="UnexpectedError" xml:space="preserve"><value>حدث خطأ غير متوقع في الخادم.</value></data>
+  <data name="InvalidPagination" xml:space="preserve"><value>يجب أن تكون الصفحة 1 على الأقل وحجم الصفحة بين 1 و100.</value></data>
+  <data name="DuplicateDspIds" xml:space="preserve"><value>يجب ألا تتكرر معرفات منصات التوزيع.</value></data>
+  <data name="TrackStatusTransitionInvalid" xml:space="preserve"><value>الانتقال المطلوب لحالة المقطوعة غير مسموح.</value></data>
+  <data name="ArtistNotFound" xml:space="preserve"><value>لم يتم العثور على الفنان.</value></data>
 </root>

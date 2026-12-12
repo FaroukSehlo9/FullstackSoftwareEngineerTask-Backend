@@ -8,6 +8,7 @@ namespace FullstackSoftwareEngineerTask.Tests.Artists;
 
 public class TrackDistributionEndpointTests : IClassFixture<AuthApiFactory>
 {
+    private static int _isrcSequence;
     private static readonly Guid FirstDspId = Guid.Parse("30000000-0000-0000-0000-000000000001");
     private static readonly Guid SecondDspId = Guid.Parse("30000000-0000-0000-0000-000000000002");
     private readonly HttpClient _client;
@@ -21,7 +22,7 @@ public class TrackDistributionEndpointTests : IClassFixture<AuthApiFactory>
         var trackId = await CreateTrackAsync(token);
         using var distribute = AuthorizedRequest(HttpMethod.Post, $"/api/tracks/{trackId}/distribute", new { dspIds = new[] { FirstDspId, SecondDspId } }, token);
         using var distributed = await _client.SendAsync(distribute);
-        Assert.Equal(HttpStatusCode.OK, distributed.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, distributed.StatusCode);
 
         using var response = await _client.GetAsync($"/api/tracks/{trackId}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -41,7 +42,7 @@ public class TrackDistributionEndpointTests : IClassFixture<AuthApiFactory>
         using var distribute = AuthorizedRequest(HttpMethod.Post, $"/api/tracks/{trackId}/distribute",
             new { dspIds = new[] { FirstDspId, SecondDspId } }, token);
         using var distributed = await _client.SendAsync(distribute);
-        Assert.Equal(HttpStatusCode.OK, distributed.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, distributed.StatusCode);
         using var distributionJson = JsonDocument.Parse(await distributed.Content.ReadAsStringAsync());
         var distributionIds = distributionJson.RootElement.GetProperty("resource").EnumerateArray()
             .Select(item => item.GetProperty("id").GetGuid()).ToArray();
@@ -122,13 +123,14 @@ public class TrackDistributionEndpointTests : IClassFixture<AuthApiFactory>
         using var request = AuthorizedRequest(HttpMethod.Post, $"/api/tracks/{trackId}/distribute", new { dspIds = new[] { FirstDspId, SecondDspId } }, token);
         request.Headers.AcceptLanguage.ParseAdd(language);
         using var response = await _client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(expectedMessage, json.RootElement.GetProperty("message").GetString());
         Assert.Equal(2, json.RootElement.GetProperty("resource").GetArrayLength());
         Assert.All(json.RootElement.GetProperty("resource").EnumerateArray(), item =>
         {
             Assert.Equal("Pending", item.GetProperty("status").GetString());
+            Assert.EndsWith("Z", item.GetProperty("submittedAt").GetString());
             Assert.True(item.GetProperty("submittedAt").GetDateTime() <= DateTime.UtcNow);
         });
     }
@@ -148,10 +150,31 @@ public class TrackDistributionEndpointTests : IClassFixture<AuthApiFactory>
 
         using var first = AuthorizedRequest(HttpMethod.Post, $"/api/tracks/{trackId}/distribute", new { dspIds = new[] { FirstDspId } }, token);
         using var firstResponse = await _client.SendAsync(first);
-        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
         using var repeated = AuthorizedRequest(HttpMethod.Post, $"/api/tracks/{trackId}/distribute", new { dspIds = new[] { FirstDspId } }, token);
         using var repeatedResponse = await _client.SendAsync(repeated);
         Assert.Equal(HttpStatusCode.Conflict, repeatedResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Distribute_ValidatesEmptyAndDuplicateDspIdsWithGeneralResponse()
+    {
+        var token = await GetTokenAsync();
+        var trackId = await CreateTrackAsync(token);
+        using var duplicate = AuthorizedRequest(HttpMethod.Post, $"/api/tracks/{trackId}/distribute",
+            new { dspIds = new[] { FirstDspId, FirstDspId } }, token);
+        using var duplicateResponse = await _client.SendAsync(duplicate);
+        Assert.Equal(HttpStatusCode.BadRequest, duplicateResponse.StatusCode);
+        using var duplicateJson = JsonDocument.Parse(await duplicateResponse.Content.ReadAsStringAsync());
+        Assert.Contains("DSP IDs must not be duplicated", duplicateJson.RootElement.GetProperty("message").GetString());
+        Assert.Equal(JsonValueKind.Null, duplicateJson.RootElement.GetProperty("resource").ValueKind);
+
+        using var empty = AuthorizedRequest(HttpMethod.Post, $"/api/tracks/{trackId}/distribute", new { dspIds = Array.Empty<Guid>() }, token);
+        using var emptyResponse = await _client.SendAsync(empty);
+        Assert.Equal(HttpStatusCode.BadRequest, emptyResponse.StatusCode);
+        using var emptyJson = JsonDocument.Parse(await emptyResponse.Content.ReadAsStringAsync());
+        Assert.False(emptyJson.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, emptyJson.RootElement.GetProperty("resource").ValueKind);
     }
 
     [Fact]
@@ -159,6 +182,12 @@ public class TrackDistributionEndpointTests : IClassFixture<AuthApiFactory>
     {
         var token = await GetTokenAsync();
         var trackId = await CreateTrackAsync(token);
+        using var invalidJump = AuthorizedRequest(HttpMethod.Patch, $"/api/tracks/{trackId}/status", new { status = 2 }, token);
+        using var invalidJumpResponse = await _client.SendAsync(invalidJump);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidJumpResponse.StatusCode);
+        using var submit = AuthorizedRequest(HttpMethod.Patch, $"/api/tracks/{trackId}/status", new { status = 1 }, token);
+        using var submitResponse = await _client.SendAsync(submit);
+        Assert.Equal(HttpStatusCode.OK, submitResponse.StatusCode);
         using var update = AuthorizedRequest(HttpMethod.Patch, $"/api/tracks/{trackId}/status", new { status = 2 }, token);
         using var updateResponse = await _client.SendAsync(update);
         Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
@@ -172,18 +201,28 @@ public class TrackDistributionEndpointTests : IClassFixture<AuthApiFactory>
         using var invalid = AuthorizedRequest(HttpMethod.Patch, $"/api/tracks/{trackId}/status", new { status = 99 }, token);
         using var invalidResponse = await _client.SendAsync(invalid);
         Assert.Equal(HttpStatusCode.BadRequest, invalidResponse.StatusCode);
+        using var reverseJump = AuthorizedRequest(HttpMethod.Patch, $"/api/tracks/{trackId}/status", new { status = 0 }, token);
+        using var reverseJumpResponse = await _client.SendAsync(reverseJump);
+        Assert.Equal(HttpStatusCode.BadRequest, reverseJumpResponse.StatusCode);
+        using var missingStatus = AuthorizedRequest(HttpMethod.Patch, $"/api/tracks/{trackId}/status", new { }, token);
+        using var missingStatusResponse = await _client.SendAsync(missingStatus);
+        Assert.Equal(HttpStatusCode.BadRequest, missingStatusResponse.StatusCode);
+        using var missingStatusJson = JsonDocument.Parse(await missingStatusResponse.Content.ReadAsStringAsync());
+        Assert.False(missingStatusJson.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, missingStatusJson.RootElement.GetProperty("resource").ValueKind);
     }
 
     private async Task<Guid> CreateTrackAsync(string token)
     {
-        var isrc = "QZ" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+        var isrc = $"QZABC26{Interlocked.Increment(ref _isrcSequence) + 10000:D5}";
         using var request = AuthorizedRequest(HttpMethod.Post, "/api/tracks", new
         {
             title = "New Track", artistId = "10000000-0000-0000-0000-000000000001", isrc,
             releaseDate = "2026-10-25", genre = "Pop", status = 0
         }, token);
         using var response = await _client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.False(string.IsNullOrWhiteSpace(response.Headers.Location?.ToString()));
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return json.RootElement.GetProperty("resource").GetGuid();
     }

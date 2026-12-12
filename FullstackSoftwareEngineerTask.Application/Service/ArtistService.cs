@@ -12,10 +12,11 @@ namespace FullstackSoftwareEngineerTask.Application.Service;
 
 public class ArtistService(IUnitOfWork unit, Microsoft.Extensions.Localization.IStringLocalizer<GeneralMessages> messages) : IArtistService
 {
-    public async Task<GeneralResponse<List<ArtistDto>>> GetAll()
+    public async Task<GeneralResponse<List<ArtistDto>>> GetAll(int page = 1, int pageSize = 20)
     {
-        var artists = await unit.Artist.GetAllAsync();
-        artists = artists.OrderBy(artist => artist.Name).ToList();
+        if (page < 1 || pageSize is < 1 or > 100)
+            return new GeneralResponse<List<ArtistDto>>(messages[GeneralMessages.InvalidPagination], HttpStatusCode.BadRequest);
+        var (artists, totalCount) = await unit.Artist.GetPageAsync(page, pageSize);
         var artistDtos = artists.Select(artist => new ArtistDto
         {
             Id = artist.Id,
@@ -24,7 +25,8 @@ public class ArtistService(IUnitOfWork unit, Microsoft.Extensions.Localization.I
             Country = artist.Country
         }).ToList();
         var response = new GeneralResponse<List<ArtistDto>>(
-            artistDtos, messages[nameof(GeneralMessages.ArtistListRetrieved)], artistDtos.Count);
+            artistDtos, messages[nameof(GeneralMessages.ArtistListRetrieved)], artistDtos.Count,
+            pagination: new PaginationMetadata { Page = page, PageSize = pageSize, TotalCount = totalCount, TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize) });
         return response;
     }
 
@@ -62,6 +64,14 @@ public class ArtistService(IUnitOfWork unit, Microsoft.Extensions.Localization.I
         await unit.Artist.AddAsync(artist);
         await unit.SaveAsync();
 
-        return new GeneralResponse<Guid>(artist.Id, messages[nameof(GeneralMessages.ArtistCreated)]);
+        return new GeneralResponse<Guid>(artist.Id, messages[nameof(GeneralMessages.ArtistCreated)], status: HttpStatusCode.Created);
+    }
+
+    public async Task<GeneralResponse<ArtistDto>> GetById(Guid id)
+    {
+        var artist = await unit.Artist.GetByIdAsync(id);
+        if (artist is null)
+            return new GeneralResponse<ArtistDto>(messages[GeneralMessages.ArtistNotFound], HttpStatusCode.NotFound);
+        return new GeneralResponse<ArtistDto>(new ArtistDto { Id = artist.Id, Name = artist.Name, Email = artist.Email, Country = artist.Country });
     }
 }

@@ -19,6 +19,7 @@ public class TracksAccessTests : IClassFixture<AuthApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.True(json.RootElement.GetProperty("resource").GetArrayLength() >= 9);
+        Assert.True(json.RootElement.GetProperty("pagination").GetProperty("totalCount").GetInt32() >= 9);
         var desertLights = json.RootElement.GetProperty("resource").EnumerateArray()
             .Single(track => track.GetProperty("title").GetString() == "Desert Lights");
         Assert.Equal("Amal Al-Kuwari", desertLights.GetProperty("artistName").GetString());
@@ -39,6 +40,22 @@ public class TracksAccessTests : IClassFixture<AuthApiFactory>
         using var classicalResponse = await _client.GetAsync("/api/tracks?genre=Classical%20Fusion");
         using var classicalJson = JsonDocument.Parse(await classicalResponse.Content.ReadAsStringAsync());
         Assert.Equal(1, classicalJson.RootElement.GetProperty("resource").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task GetTracks_SupportsPaginationAndInvalidEnumUsesGeneralResponse()
+    {
+        using var response = await _client.GetAsync("/api/tracks?page=1&pageSize=2");
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, json.RootElement.GetProperty("resource").GetArrayLength());
+        Assert.True(json.RootElement.GetProperty("pagination").GetProperty("totalCount").GetInt32() >= 9);
+
+        using var invalid = await _client.GetAsync("/api/tracks?status=not-a-status");
+        using var invalidJson = JsonDocument.Parse(await invalid.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.False(invalidJson.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, invalidJson.RootElement.GetProperty("resource").ValueKind);
     }
 
     [Theory]
@@ -72,7 +89,8 @@ public class TracksAccessTests : IClassFixture<AuthApiFactory>
         var token = await GetTokenAsync();
         using var firstRequest = TrackPostRequest(token, TrackRequest("QZNEW2600001"));
         using var firstResponse = await _client.SendAsync(firstRequest);
-        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        Assert.False(string.IsNullOrWhiteSpace(firstResponse.Headers.Location?.ToString()));
         using var firstJson = JsonDocument.Parse(await firstResponse.Content.ReadAsStringAsync());
         Assert.True(firstJson.RootElement.GetProperty("success").GetBoolean());
 
@@ -92,6 +110,25 @@ public class TracksAccessTests : IClassFixture<AuthApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task PostTrack_ValidatesMissingArtistIdAndDefaultReleaseDateBeforeArtistLookup()
+    {
+        var token = await GetTokenAsync();
+        using var missingArtistId = TrackPostRequest(token, new StringContent(
+            "{\"title\":\"New Track\",\"isrc\":\"QZNEW2600003\",\"releaseDate\":\"2026-10-25\",\"genre\":\"Pop\"}", Encoding.UTF8, "application/json"));
+        using var missingResponse = await _client.SendAsync(missingArtistId);
+        Assert.Equal(HttpStatusCode.BadRequest, missingResponse.StatusCode);
+        using var missingJson = JsonDocument.Parse(await missingResponse.Content.ReadAsStringAsync());
+        Assert.False(missingJson.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, missingJson.RootElement.GetProperty("resource").ValueKind);
+
+        using var invalidDate = TrackPostRequest(token, TrackRequest("QZNEW2600004", "10000000-0000-0000-0000-000000000001", "0001-01-01"));
+        using var dateResponse = await _client.SendAsync(invalidDate);
+        Assert.Equal(HttpStatusCode.BadRequest, dateResponse.StatusCode);
+        using var dateJson = JsonDocument.Parse(await dateResponse.Content.ReadAsStringAsync());
+        Assert.False(dateJson.RootElement.GetProperty("success").GetBoolean());
+    }
+
     [Theory]
     [InlineData("en", "Tracks retrieved.")]
     [InlineData("ar", "تم استرجاع المقطوعات بنجاح.")]
@@ -107,7 +144,7 @@ public class TracksAccessTests : IClassFixture<AuthApiFactory>
     private async Task<string> GetTokenAsync()
     {
         using var response = await _client.PostAsync("/api/Auth/Login", new StringContent(
-            "{\"username\":\"farouk\",\"password\":\"admin\"}", Encoding.UTF8, "application/json"));
+            System.Text.Json.JsonSerializer.Serialize(new { username = AuthApiFactory.Username, password = AuthApiFactory.Password }), Encoding.UTF8, "application/json"));
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return json.RootElement.GetProperty("resource").GetProperty("accessToken").GetString()!;
     }
@@ -119,7 +156,7 @@ public class TracksAccessTests : IClassFixture<AuthApiFactory>
         return request;
     }
 
-    private static StringContent TrackRequest(string isrc, string artistId = "10000000-0000-0000-0000-000000000001") => new(
-        JsonSerializer.Serialize(new { title = "New Track", artistId, isrc, releaseDate = "2026-10-25", genre = "Pop", status = 0 }),
+    private static StringContent TrackRequest(string isrc, string artistId = "10000000-0000-0000-0000-000000000001", string releaseDate = "2026-10-25") => new(
+        JsonSerializer.Serialize(new { title = "New Track", artistId, isrc, releaseDate, genre = "Pop", status = 0 }),
         Encoding.UTF8, "application/json");
 }

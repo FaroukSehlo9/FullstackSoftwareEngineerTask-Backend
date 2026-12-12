@@ -28,8 +28,8 @@ public class AuthController(
             return BadRequest(validationError);
         }
 
-        var configuredUser = configuration["JwtSettings:DevelopmentUser"];
-        var configuredPassword = configuration["JwtSettings:DevelopmentPassword"];
+        var configuredUser = configuration["Auth:Username"];
+        var configuredPassword = configuration["Auth:Password"];
         var usernameMatches = !string.IsNullOrWhiteSpace(configuredUser) &&
             string.Equals(request.Username.Trim(), configuredUser.Trim(), StringComparison.OrdinalIgnoreCase);
         var passwordMatches = !string.IsNullOrEmpty(configuredPassword) &&
@@ -67,6 +67,6 @@ public class AuthController(
         return Ok(new GeneralResponse<AuthTokenResponse>(tokenResponse, messages[nameof(GeneralMessages.LoginSuccessful)]));
     }
 
-    [AllowAnonymous, HttpGet("Me")]
+    [Authorize, HttpGet("Me")]
     public ActionResult<CurrentUserResponse> Me() => Ok(new CurrentUserResponse(User.Identity?.Name));
 }

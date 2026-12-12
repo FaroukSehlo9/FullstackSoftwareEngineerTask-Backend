@@ -16,14 +16,17 @@ public class EnumsController(IStringLocalizer<GeneralMessages> messages) : Contr
     private static readonly Assembly EnumAssembly = typeof(TrackStatus).Assembly;
 
     [AllowAnonymous, HttpGet]
-    public ActionResult<GeneralResponse<List<EnumDto>>> GetAllEnums()
+    public ActionResult<GeneralResponse<List<EnumDto>>> GetAllEnums([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
-        var enums = EnumAssembly.GetTypes()
+        if (page < 1 || pageSize is < 1 or > 100)
+            return BadRequest(new GeneralResponse<List<EnumDto>>(messages[GeneralMessages.InvalidPagination], System.Net.HttpStatusCode.BadRequest));
+        var enumTypes = EnumAssembly.GetTypes()
             .Where(type => type.IsEnum && type.Namespace == typeof(TrackStatus).Namespace)
             .OrderBy(type => type.Name)
-            .Select(BuildEnumDto)
             .ToList();
-        return Ok(new GeneralResponse<List<EnumDto>>(enums, messages[GeneralMessages.EnumsRetrieved], enums.Count));
+        var enums = enumTypes.Skip((page - 1) * pageSize).Take(pageSize).Select(BuildEnumDto).ToList();
+        var pagination = new PaginationMetadata { Page = page, PageSize = pageSize, TotalCount = enumTypes.Count, TotalPages = (int)Math.Ceiling(enumTypes.Count / (double)pageSize) };
+        return Ok(new GeneralResponse<List<EnumDto>>(enums, messages[GeneralMessages.EnumsRetrieved], enums.Count, pagination: pagination));
     }
 
     [AllowAnonymous, HttpGet("{enumName}", Name = "GetEnumByName")]

@@ -1,5 +1,7 @@
 using System.Net;
-using System.Text.Json;
+using FullstackSoftwareEngineerTask.Application.Communications;
+using FullstackSoftwareEngineerTask.Application.Common.SharedResources;
+using Microsoft.Extensions.Localization;
 namespace FullstackSoftwareEngineerTask.API.Middleware;
 public class ErrorHandlerMiddleware(RequestDelegate next, ILogger<ErrorHandlerMiddleware> logger)
 {
@@ -19,8 +21,10 @@ public class ErrorHandlerMiddleware(RequestDelegate next, ILogger<ErrorHandlerMi
             if (context.Response.HasStarted) throw;
             context.Response.Clear();
             context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync(JsonSerializer.Serialize(new { message = "An unexpected server error occurred.", traceId = context.TraceIdentifier }));
+            context.Response.ContentType = "application/json; charset=utf-8";
+            var messages = context.RequestServices.GetRequiredService<IStringLocalizer<GeneralMessages>>();
+            await context.Response.WriteAsJsonAsync(
+                new GeneralResponse<object>(messages[GeneralMessages.UnexpectedError], HttpStatusCode.InternalServerError));
         }
     }
 }

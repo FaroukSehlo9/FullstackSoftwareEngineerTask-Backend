@@ -1,7 +1,6 @@
 using FullstackSoftwareEngineerTask.Domain.Entities;
 using FullstackSoftwareEngineerTask.Domain.IRepositories;
 using FullstackSoftwareEngineerTask.Infrastructure.Persistence;
-using FullstackSoftwareEngineerTask.Infrastructure.Repositories.Base;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace FullstackSoftwareEngineerTask.Infrastructure.Repositories;
@@ -9,20 +8,16 @@ namespace FullstackSoftwareEngineerTask.Infrastructure.Repositories;
 public class UnitOfWork : IUnitOfWork
 {
     private readonly DBContext _context;
-    private readonly Dictionary<Type, object> _repositories = [];
     private IDbContextTransaction? _transaction;
 
-    public UnitOfWork(DBContext context)
+    public UnitOfWork(DBContext context, IArtistRepository artist, ITrackRepository track,
+        IDspRepository dsp, ITrackDistributionRepository trackDistribution)
     {
         _context = context;
-        Artist = new ArtistRepository(context);
-        Track = new TrackRepository(context);
-        Dsp = new DspRepository(context);
-        TrackDistribution = new TrackDistributionRepository(context);
-        _repositories[typeof(Artist)] = Artist;
-        _repositories[typeof(Track)] = Track;
-        _repositories[typeof(Dsp)] = Dsp;
-        _repositories[typeof(TrackDistribution)] = TrackDistribution;
+        Artist = artist;
+        Track = track;
+        Dsp = dsp;
+        TrackDistribution = trackDistribution;
     }
 
     public IArtistRepository Artist { get; }
@@ -30,13 +25,6 @@ public class UnitOfWork : IUnitOfWork
     public IDspRepository Dsp { get; }
     public ITrackDistributionRepository TrackDistribution { get; }
     public bool HasActiveTransaction => _transaction is not null;
-
-    public IGenericRepository<TEntity> Repository<TEntity>() where TEntity : class
-    {
-        if (!_repositories.TryGetValue(typeof(TEntity), out var repository))
-            _repositories[typeof(TEntity)] = repository = new Repository<TEntity>(_context);
-        return (IGenericRepository<TEntity>)repository;
-    }
 
     public int Save() => _context.SaveChanges();
 

@@ -12,10 +12,10 @@ public static class JwtSettingsValidator
             throw new InvalidOperationException("JwtSettings:Issuer is required.");
         if (string.IsNullOrWhiteSpace(configuration["JwtSettings:Audience"]))
             throw new InvalidOperationException("JwtSettings:Audience is required.");
-        if (string.IsNullOrWhiteSpace(configuration["JwtSettings:DevelopmentUser"]))
-            throw new InvalidOperationException("JwtSettings:DevelopmentUser is required.");
-        if (string.IsNullOrWhiteSpace(configuration["JwtSettings:DevelopmentPassword"]))
-            throw new InvalidOperationException("JwtSettings:DevelopmentPassword is required.");
+        if (string.IsNullOrWhiteSpace(configuration["Auth:Username"]))
+            throw new InvalidOperationException("Auth:Username must be configured by the deployment environment.");
+        if (string.IsNullOrWhiteSpace(configuration["Auth:Password"]))
+            throw new InvalidOperationException("Auth:Password must be configured by the deployment environment.");
         foreach (var option in new[] { "ValidateLifetime", "ValidateIssuerSigningKey", "ValidateIssuer", "ValidateAudience" })
         {
             if (!configuration.GetValue("JwtSettings:" + option, true))

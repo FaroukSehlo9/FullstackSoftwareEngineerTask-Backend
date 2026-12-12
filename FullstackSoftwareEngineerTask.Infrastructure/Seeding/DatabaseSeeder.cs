@@ -51,58 +51,123 @@ public class DatabaseSeeder(IUnitOfWork unitOfWork)
         new() { Id = Guid.Parse("30000000-0000-0000-0000-000000000003"), Name = "YouTube" }
     ];
 
-    public async Task<int> SeedAsync()
+    private static readonly (Guid Id, string TrackIsrc, string DspName)[] SeedDistributions =
+    [
+        (Guid.Parse("40000000-0000-0000-0000-000000000001"), "QZABC2600001", "Spotify"),
+        (Guid.Parse("40000000-0000-0000-0000-000000000002"), "QZABC2600006", "Spotify"),
+        (Guid.Parse("40000000-0000-0000-0000-000000000003"), "QZABC2600009", "Apple Music")
+    ];
+
+    public async Task<DatabaseSeedCounts> SeedAsync()
     {
-        var existingEmails = unitOfWork.Artist.Query()
-            .Select(artist => artist.Email.Trim().ToUpper())
-            .ToHashSet(StringComparer.Ordinal);
-        var insertedCount = 0;
+        var artists = await unitOfWork.Artist.GetAllAsync();
+        var artistIds = new Dictionary<Guid, Guid>();
+        var artistCount = 0;
 
         foreach (var artist in SeedArtists)
         {
-            if (!existingEmails.Add(artist.Email.Trim().ToUpperInvariant()))
+            var email = Normalize(artist.Email);
+            var existing = artists.FirstOrDefault(item => Normalize(item.Email) == email);
+            if (existing is not null)
+            {
+                if (Normalize(existing.Email) == email)
+                    artistIds[artist.Id] = existing.Id;
+                continue;
+            }
+            if (artists.Any(item => item.Id == artist.Id))
                 continue;
 
-            if (artist.CreatedAtUtc == default)
-                artist.CreatedAtUtc = DateTime.UtcNow;
-
-            await unitOfWork.Artist.AddAsync(artist);
-            insertedCount++;
+            var seeded = new Artist { Id = artist.Id, Name = artist.Name, Email = artist.Email, Country = artist.Country, CreatedAtUtc = DateTime.UtcNow };
+            await unitOfWork.Artist.AddAsync(seeded);
+            artists.Add(seeded);
+            artistIds[artist.Id] = seeded.Id;
+            artistCount++;
         }
 
-        if (insertedCount > 0)
+        if (artistCount > 0)
             await unitOfWork.SaveAsync();
 
-        var existingIsrcs = unitOfWork.Track.Query().Select(track => track.Isrc).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var seededTracks = 0;
+        var tracks = await unitOfWork.Track.GetAllAsync();
+        var trackIdsByIsrc = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        var trackCount = 0;
         foreach (var track in SeedTracks)
         {
-            if (!existingIsrcs.Add(track.Isrc))
+            var existing = tracks.FirstOrDefault(item => string.Equals(item.Isrc, track.Isrc, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                if (string.Equals(existing.Isrc, track.Isrc, StringComparison.OrdinalIgnoreCase))
+                    trackIdsByIsrc[track.Isrc] = existing.Id;
                 continue;
-            if (track.CreatedAtUtc == default)
-                track.CreatedAtUtc = DateTime.UtcNow;
-            await unitOfWork.Track.AddAsync(track);
-            seededTracks++;
+            }
+            if (tracks.Any(item => item.Id == track.Id))
+                continue;
+            if (!artistIds.TryGetValue(track.ArtistId, out var artistId))
+                continue;
+            var seeded = new Track
+            {
+                Id = track.Id, ArtistId = artistId, Title = track.Title, Isrc = track.Isrc,
+                ReleaseDate = track.ReleaseDate, Genre = track.Genre, Status = track.Status,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+            await unitOfWork.Track.AddAsync(seeded);
+            tracks.Add(seeded);
+            trackIdsByIsrc[track.Isrc] = seeded.Id;
+            trackCount++;
         }
 
-        if (seededTracks > 0)
+        if (trackCount > 0)
             await unitOfWork.SaveAsync();
 
-        var existingDspNames = unitOfWork.Dsp.Query().Select(dsp => dsp.Name.Trim().ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
-        var seededDsps = 0;
+        var dsps = await unitOfWork.Dsp.GetAllAsync();
+        var dspIdsByName = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        var dspCount = 0;
         foreach (var dsp in SeedDsps)
         {
-            if (!existingDspNames.Add(dsp.Name.Trim().ToUpperInvariant()))
+            var existing = dsps.FirstOrDefault(item => Normalize(item.Name) == Normalize(dsp.Name));
+            if (existing is not null)
+            {
+                if (Normalize(existing.Name) == Normalize(dsp.Name))
+                    dspIdsByName[dsp.Name] = existing.Id;
                 continue;
-            if (dsp.CreatedAtUtc == default)
-                dsp.CreatedAtUtc = DateTime.UtcNow;
-            await unitOfWork.Dsp.AddAsync(dsp);
-            seededDsps++;
+            }
+            if (dsps.Any(item => item.Id == dsp.Id))
+                continue;
+            var seeded = new Dsp { Id = dsp.Id, Name = dsp.Name, CreatedAtUtc = DateTime.UtcNow };
+            await unitOfWork.Dsp.AddAsync(seeded);
+            dsps.Add(seeded);
+            dspIdsByName[dsp.Name] = seeded.Id;
+            dspCount++;
         }
 
-        if (seededDsps > 0)
+        if (dspCount > 0)
             await unitOfWork.SaveAsync();
 
-        return insertedCount + seededTracks + seededDsps;
+        var distributions = await unitOfWork.TrackDistribution.GetAllAsync();
+        var distributionCount = 0;
+        foreach (var seededDistribution in SeedDistributions)
+        {
+            if (!trackIdsByIsrc.TryGetValue(seededDistribution.TrackIsrc, out var trackId) ||
+                !dspIdsByName.TryGetValue(seededDistribution.DspName, out var dspId))
+                continue;
+            if (distributions.Any(item => item.Id == seededDistribution.Id || item.TrackId == trackId && item.DspId == dspId))
+                continue;
+            var now = DateTime.UtcNow;
+            var distribution = new TrackDistribution
+            {
+                Id = seededDistribution.Id, TrackId = trackId, DspId = dspId, SubmittedAt = now,
+                Status = DistributionStatus.Live, CreatedAtUtc = now
+            };
+            await unitOfWork.TrackDistribution.AddAsync(distribution);
+            distributions.Add(distribution);
+            distributionCount++;
+        }
+        if (distributionCount > 0)
+            await unitOfWork.SaveAsync();
+
+        return new DatabaseSeedCounts(artistCount, trackCount, dspCount, distributionCount);
     }
+
+    private static string Normalize(string value) => value.Trim().ToUpperInvariant();
 }
+
+public record DatabaseSeedCounts(int Artists, int Tracks, int Dsps, int Distributions);

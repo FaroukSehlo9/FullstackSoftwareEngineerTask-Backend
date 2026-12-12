@@ -14,15 +14,18 @@ public class TracksController(ITrackService trackService) : BaseApiController
     public async Task<ActionResult<GeneralResponse<Guid>>> Create([FromBody] TrackInput input)
     {
         Guid? userId = Guid.TryParse(User.GetUserId(), out var parsedUserId) ? parsedUserId : null;
-        return Result(await trackService.Add(input, userId));
+        var response = await trackService.Add(input, userId);
+        return response.Success ? CreatedAtAction(nameof(GetById), new { id = response.Resource }, response) : Result(response);
     }
 
     [AllowAnonymous, HttpGet]
     public async Task<ActionResult<GeneralResponse<List<TrackDto>>>> GetAll(
         [FromQuery] Guid? artistId,
         [FromQuery] string? genre,
-        [FromQuery] TrackStatus? status) =>
-        Result(await trackService.GetAll(artistId, genre, status));
+        [FromQuery] TrackStatus? status,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20) =>
+        Result(await trackService.GetAll(artistId, genre, status, page, pageSize));
 
     [AllowAnonymous, HttpGet("{id:guid}")]
     public async Task<ActionResult<GeneralResponse<TrackDetailsDto>>> GetById(Guid id) =>
@@ -37,7 +40,8 @@ public class TracksController(ITrackService trackService) : BaseApiController
         Guid id, [FromBody] DistributeTrackInput input)
     {
         Guid? userId = Guid.TryParse(User.GetUserId(), out var parsedUserId) ? parsedUserId : null;
-        return Result(await trackService.Distribute(id, input, userId));
+        var response = await trackService.Distribute(id, input, userId);
+        return response.Success ? CreatedAtAction(nameof(GetFullDetails), new { id }, response) : Result(response);
     }
 
     [HttpPatch("{id:guid}/status")]

@@ -5,6 +5,6 @@ namespace FullstackSoftwareEngineerTask.Application.DTOs.TrackDTO;
 
 public class UpdateTrackStatusInput
 {
-    [EnumDataType(typeof(TrackStatus))]
-    public TrackStatus Status { get; set; }
+    [Required, EnumDataType(typeof(TrackStatus))]
+    public TrackStatus? Status { get; set; }
 }

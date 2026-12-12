@@ -18,6 +18,9 @@ public class TrackService(IUnitOfWork unit, IStringLocalizer<GeneralMessages> me
     {
         if (input is null)
             return InvalidInput();
+        if (!input.ArtistId.HasValue || input.ArtistId.Value == Guid.Empty ||
+            !input.ReleaseDate.HasValue || input.ReleaseDate.Value == default)
+            return InvalidInput();
 
         var cleanedInput = new TrackInput
         {
@@ -32,7 +35,7 @@ public class TrackService(IUnitOfWork unit, IStringLocalizer<GeneralMessages> me
             !Enum.IsDefined(cleanedInput.Status))
             return InvalidInput();
 
-        if (await unit.Artist.GetByIdAsync(cleanedInput.ArtistId) is null)
+        if (await unit.Artist.GetByIdAsync(cleanedInput.ArtistId!.Value) is null)
             return new GeneralResponse<Guid>(messages[GeneralMessages.TrackArtistNotFound], HttpStatusCode.NotFound);
 
         if (await unit.Track.IsrcExistsAsync(cleanedInput.Isrc))
@@ -45,14 +48,17 @@ public class TrackService(IUnitOfWork unit, IStringLocalizer<GeneralMessages> me
         track.CreatedAtUtc = DateTime.UtcNow;
         await unit.Track.AddAsync(track);
         await unit.SaveAsync();
-        return new GeneralResponse<Guid>(track.Id, messages[GeneralMessages.TrackCreated]);
+        return new GeneralResponse<Guid>(track.Id, messages[GeneralMessages.TrackCreated], status: HttpStatusCode.Created);
     }
 
-    public async Task<GeneralResponse<List<TrackDto>>> GetAll(Guid? artistId = null, string? genre = null, TrackStatus? status = null)
+    public async Task<GeneralResponse<List<TrackDto>>> GetAll(Guid? artistId = null, string? genre = null, TrackStatus? status = null, int page = 1, int pageSize = 20)
     {
-        var tracks = await unit.Track.GetAllAsync(artistId, genre, status);
+        if (page < 1 || pageSize is < 1 or > 100)
+            return new GeneralResponse<List<TrackDto>>(messages[GeneralMessages.InvalidPagination], HttpStatusCode.BadRequest);
+        var (tracks, totalCount) = await unit.Track.GetPageAsync(artistId, genre, status, page, pageSize);
         var dtos = mapper.Map<List<TrackDto>>(tracks);
-        return new GeneralResponse<List<TrackDto>>(dtos, messages[GeneralMessages.TrackListRetrieved], dtos.Count);
+        return new GeneralResponse<List<TrackDto>>(dtos, messages[GeneralMessages.TrackListRetrieved], dtos.Count,
+            pagination: new PaginationMetadata { Page = page, PageSize = pageSize, TotalCount = totalCount, TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize) });
     }
 
     public async Task<GeneralResponse<TrackDetailsDto>> GetById(Guid id)
@@ -83,9 +89,10 @@ public class TrackService(IUnitOfWork unit, IStringLocalizer<GeneralMessages> me
 
     public async Task<GeneralResponse<List<TrackDistributionDto>>> Distribute(Guid trackId, DistributeTrackInput input, Guid? userId)
     {
-        if (input is null || !Validator.TryValidateObject(input, new ValidationContext(input), [], true) ||
-            input.DspIds.Distinct().Count() != input.DspIds.Count)
+        if (input is null || !Validator.TryValidateObject(input, new ValidationContext(input), [], true))
             return new GeneralResponse<List<TrackDistributionDto>>(messages[GeneralMessages.TrackDistributionInputInvalid], HttpStatusCode.BadRequest);
+        if (input.DspIds.Distinct().Count() != input.DspIds.Count)
+            return new GeneralResponse<List<TrackDistributionDto>>(messages[GeneralMessages.DuplicateDspIds], HttpStatusCode.BadRequest);
 
         var track = await unit.Track.GetByIdAsync(trackId);
         if (track is null)
@@ -123,19 +130,25 @@ public class TrackService(IUnitOfWork unit, IStringLocalizer<GeneralMessages> me
         var result = mapper.Map<List<TrackDistributionDto>>(distributions);
         foreach (var distributionDto in result)
             distributionDto.DspName = dsps.Single(dsp => dsp.Id == distributionDto.DspId).Name;
-        return new GeneralResponse<List<TrackDistributionDto>>(result, messages[GeneralMessages.TrackDistributionSubmitted], result.Count);
+        return new GeneralResponse<List<TrackDistributionDto>>(result, messages[GeneralMessages.TrackDistributionSubmitted], result.Count, HttpStatusCode.Created);
     }
 
     public async Task<GeneralResponse<Guid>> UpdateStatus(Guid trackId, UpdateTrackStatusInput input, Guid? userId)
     {
-        if (input is null || !Enum.IsDefined(input.Status))
+        if (input?.Status is null || !Enum.IsDefined(input.Status.Value))
             return new GeneralResponse<Guid>(messages[GeneralMessages.TrackInputInvalid], HttpStatusCode.BadRequest);
 
         var track = await unit.Track.GetByIdAsync(trackId);
         if (track is null)
             return new GeneralResponse<Guid>(messages[GeneralMessages.TrackNotFound], HttpStatusCode.NotFound);
 
-        track.Status = input.Status;
+        var nextStatus = input.Status.Value;
+        var validTransition = track.Status == nextStatus ||
+            track.Status == TrackStatus.Draft && nextStatus == TrackStatus.Submitted ||
+            track.Status == TrackStatus.Submitted && nextStatus == TrackStatus.Distributed;
+        if (!validTransition)
+            return new GeneralResponse<Guid>(messages[GeneralMessages.TrackStatusTransitionInvalid], HttpStatusCode.BadRequest);
+        track.Status = nextStatus;
         unit.Track.Update(track);
         await unit.SaveAsync();
         return new GeneralResponse<Guid>(track.Id, messages[GeneralMessages.TrackStatusUpdated]);

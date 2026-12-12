@@ -13,10 +13,14 @@ public class ArtistsController(IArtistService artistService) : BaseApiController
     public async Task<ActionResult<GeneralResponse<Guid>>> Create([FromBody] ArtistInput input)
     {
         Guid? userId = Guid.TryParse(User.GetUserId(), out var parsedUserId) ? parsedUserId : null;
-        return Result(await artistService.Add(input, userId));
+        var response = await artistService.Add(input, userId);
+        return response.Success ? CreatedAtAction(nameof(GetById), new { id = response.Resource }, response) : Result(response);
     }
 
     [AllowAnonymous, HttpGet]
-    public async Task<ActionResult<GeneralResponse<List<ArtistDto>>>> GetAll() =>
-        Result(await artistService.GetAll());
+    public async Task<ActionResult<GeneralResponse<List<ArtistDto>>>> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
+        Result(await artistService.GetAll(page, pageSize));
+
+    [AllowAnonymous, HttpGet("{id:guid}")]
+    public async Task<ActionResult<GeneralResponse<ArtistDto>>> GetById(Guid id) => Result(await artistService.GetById(id));
 }

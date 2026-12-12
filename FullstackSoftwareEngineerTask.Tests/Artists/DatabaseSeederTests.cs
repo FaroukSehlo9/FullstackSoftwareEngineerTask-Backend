@@ -8,7 +8,7 @@ namespace FullstackSoftwareEngineerTask.Tests.Artists;
 public class DatabaseSeederTests
 {
     [Fact]
-    public async Task SeedAsync_WhenRunRepeatedly_DoesNotDuplicateArtists()
+    public async Task SeedAsync_WhenRunRepeatedly_SeedsCleanBaselineAndDoesNotDuplicateRows()
     {
         var repository = new FakeArtistRepository();
         var trackRepository = new FakeTrackRepository();
@@ -17,24 +17,27 @@ public class DatabaseSeederTests
         var unitOfWork = new FakeUnitOfWork(repository, trackRepository, dspRepository, distributionRepository);
         var seeder = new DatabaseSeeder(unitOfWork);
 
-        var firstInsertedCount = await seeder.SeedAsync();
-        var secondInsertedCount = await seeder.SeedAsync();
+        var firstCounts = await seeder.SeedAsync();
+        var secondCounts = await seeder.SeedAsync();
 
-        Assert.Equal(15, firstInsertedCount);
-        Assert.Equal(0, secondInsertedCount);
+        Assert.Equal(new DatabaseSeedCounts(3, 9, 3, 3), firstCounts);
+        Assert.Equal(new DatabaseSeedCounts(0, 0, 0, 0), secondCounts);
         Assert.Equal(3, repository.Artists.Count);
         Assert.Equal(9, trackRepository.Tracks.Count);
         Assert.Equal(3, dspRepository.Dsps.Count);
-        Assert.Equal(3, unitOfWork.SaveChangesCalls);
+        Assert.Equal(4, unitOfWork.SaveChangesCalls);
         Assert.All(trackRepository.Tracks, track => Assert.Contains(repository.Artists, artist => artist.Id == track.ArtistId));
         Assert.All(trackRepository.Tracks, track => Assert.NotEqual(default, track.CreatedAtUtc));
         Assert.All(dspRepository.Dsps, dsp => Assert.NotEqual(default, dsp.CreatedAtUtc));
+        Assert.Equal(3, distributionRepository.Distributions.Count);
+        Assert.All(distributionRepository.Distributions, distribution => Assert.Equal(DistributionStatus.Live, distribution.Status));
+        Assert.All(trackRepository.Tracks.Where(track => track.Status == TrackStatus.Distributed), track =>
+            Assert.Contains(distributionRepository.Distributions, distribution => distribution.TrackId == track.Id));
     }
 
     private class FakeArtistRepository : IArtistRepository
     {
         public List<Artist> Artists { get; } = [];
-        public IQueryable<Artist> Query() => Artists.AsQueryable();
         public Task<List<Artist>> GetAllAsync() => Task.FromResult(Artists.ToList());
 
         public ValueTask<Artist?> GetByIdAsync(object id, CancellationToken cancellationToken = default) =>
@@ -57,12 +60,13 @@ public class DatabaseSeederTests
 
         public Task<bool> EmailExistsAsync(string email) =>
             Task.FromResult(Artists.Any(artist => string.Equals(artist.Email.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase)));
+        public Task<(List<Artist> Items, int TotalCount)> GetPageAsync(int page, int pageSize) =>
+            Task.FromResult((Artists.Skip((page - 1) * pageSize).Take(pageSize).ToList(), Artists.Count));
     }
 
     private class FakeTrackRepository : ITrackRepository
     {
         public List<Track> Tracks { get; } = [];
-        public IQueryable<Track> Query() => Tracks.AsQueryable();
         public Task<List<Track>> GetAllAsync() => Task.FromResult(Tracks.ToList());
         public ValueTask<Track?> GetByIdAsync(object id, CancellationToken cancellationToken = default) => ValueTask.FromResult(Tracks.FirstOrDefault(track => track.Id.Equals(id)));
         public Task AddAsync(Track entity, CancellationToken cancellationToken = default) { Tracks.Add(entity); return Task.CompletedTask; }
@@ -72,13 +76,23 @@ public class DatabaseSeederTests
         public Task<List<Track>> GetAllAsync(Guid? artistId, string? genre, TrackStatus? status) => Task.FromResult(Tracks.ToList());
         public Task<Track?> GetByIdWithArtistAsync(Guid id) => Task.FromResult(Tracks.FirstOrDefault(track => track.Id == id));
         public Task<Track?> GetFullDetailsByIdAsync(Guid id) => Task.FromResult(Tracks.FirstOrDefault(track => track.Id == id));
+        public Task<(List<Track> Items, int TotalCount)> GetPageAsync(Guid? artistId, string? genre, TrackStatus? status, int page, int pageSize)
+        {
+            var items = Tracks.AsEnumerable();
+            if (artistId.HasValue) items = items.Where(track => track.ArtistId == artistId.Value);
+            if (!string.IsNullOrWhiteSpace(genre)) items = items.Where(track => track.Genre.Equals(genre, StringComparison.OrdinalIgnoreCase));
+            if (status.HasValue) items = items.Where(track => track.Status == status.Value);
+            var result = items.ToList();
+            return Task.FromResult((result.Skip((page - 1) * pageSize).Take(pageSize).ToList(), result.Count));
+        }
     }
 
     private class FakeDspRepository : IDspRepository
     {
         public List<Dsp> Dsps { get; } = [];
-        public IQueryable<Dsp> Query() => Dsps.AsQueryable();
         public Task<List<Dsp>> GetAllAsync() => Task.FromResult(Dsps.ToList());
+        public Task<(List<Dsp> Items, int TotalCount)> GetPageAsync(int page, int pageSize) =>
+            Task.FromResult((Dsps.OrderBy(dsp => dsp.Name).Skip((page - 1) * pageSize).Take(pageSize).ToList(), Dsps.Count));
         public ValueTask<Dsp?> GetByIdAsync(object id, CancellationToken cancellationToken = default) => ValueTask.FromResult(Dsps.FirstOrDefault(dsp => dsp.Id.Equals(id)));
         public Task AddAsync(Dsp entity, CancellationToken cancellationToken = default) { Dsps.Add(entity); return Task.CompletedTask; }
         public void Update(Dsp entity) { }
@@ -88,15 +102,14 @@ public class DatabaseSeederTests
 
     private class FakeTrackDistributionRepository : ITrackDistributionRepository
     {
-        private readonly List<TrackDistribution> _distributions = [];
-        public IQueryable<TrackDistribution> Query() => _distributions.AsQueryable();
-        public Task<List<TrackDistribution>> GetAllAsync() => Task.FromResult(_distributions.ToList());
-        public ValueTask<TrackDistribution?> GetByIdAsync(object id, CancellationToken cancellationToken = default) => ValueTask.FromResult(_distributions.FirstOrDefault(distribution => distribution.Id.Equals(id)));
-        public Task AddAsync(TrackDistribution entity, CancellationToken cancellationToken = default) { _distributions.Add(entity); return Task.CompletedTask; }
+        public List<TrackDistribution> Distributions { get; } = [];
+        public Task<List<TrackDistribution>> GetAllAsync() => Task.FromResult(Distributions.ToList());
+        public ValueTask<TrackDistribution?> GetByIdAsync(object id, CancellationToken cancellationToken = default) => ValueTask.FromResult(Distributions.FirstOrDefault(distribution => distribution.Id.Equals(id)));
+        public Task AddAsync(TrackDistribution entity, CancellationToken cancellationToken = default) { Distributions.Add(entity); return Task.CompletedTask; }
         public void Update(TrackDistribution entity) { }
-        public void Remove(TrackDistribution entity) => _distributions.Remove(entity);
-        public Task<List<TrackDistribution>> GetByTrackIdAsync(Guid trackId) => Task.FromResult(_distributions.Where(distribution => distribution.TrackId == trackId).ToList());
-        public Task<bool> ExistsAsync(Guid trackId, Guid dspId) => Task.FromResult(_distributions.Any(distribution => distribution.TrackId == trackId && distribution.DspId == dspId));
+        public void Remove(TrackDistribution entity) => Distributions.Remove(entity);
+        public Task<List<TrackDistribution>> GetByTrackIdAsync(Guid trackId) => Task.FromResult(Distributions.Where(distribution => distribution.TrackId == trackId).ToList());
+        public Task<bool> ExistsAsync(Guid trackId, Guid dspId) => Task.FromResult(Distributions.Any(distribution => distribution.TrackId == trackId && distribution.DspId == dspId));
     }
 
     private class FakeUnitOfWork(FakeArtistRepository artists, FakeTrackRepository tracks, FakeDspRepository dsps, FakeTrackDistributionRepository distributions) : IUnitOfWork
@@ -110,9 +123,6 @@ public class DatabaseSeederTests
 
         public int Save() => artists.Artists.Count;
         public Task SaveAsync() => SaveChangesAsync();
-
-        public IGenericRepository<TEntity> Repository<TEntity>() where TEntity : class =>
-            throw new NotSupportedException("The seeder only uses the Artist repository.");
 
         public Task SaveChangesAsync()
         {

@@ -19,8 +19,8 @@ public class JwtSettingsValidatorTests
     [InlineData("JwtSettings:Key", "short-key")]
     [InlineData("JwtSettings:Issuer", "")]
     [InlineData("JwtSettings:Audience", "")]
-    [InlineData("JwtSettings:DevelopmentUser", "")]
-    [InlineData("JwtSettings:DevelopmentPassword", "")]
+    [InlineData("Auth:Username", "")]
+    [InlineData("Auth:Password", "")]
     public void Validate_WithInvalidRequiredSetting_Throws(string key, string value)
     {
         var configuration = CreateConfiguration(new KeyValuePair<string, string?>(key, value));
@@ -35,8 +35,8 @@ public class JwtSettingsValidatorTests
             ["JwtSettings:Key"] = "0123456789abcdef0123456789abcdef-extra",
             ["JwtSettings:Issuer"] = "Tests.Issuer",
             ["JwtSettings:Audience"] = "Tests.Audience",
-            ["JwtSettings:DevelopmentUser"] = "test-user",
-            ["JwtSettings:DevelopmentPassword"] = "test-password",
+            ["Auth:Username"] = "test-user",
+            ["Auth:Password"] = "test-only-password",
             ["JwtSettings:ExpirationMinutes"] = "30",
             ["JwtSettings:ValidateLifetime"] = "true",
             ["JwtSettings:ValidateIssuerSigningKey"] = "true",

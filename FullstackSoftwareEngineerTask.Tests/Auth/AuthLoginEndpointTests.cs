@@ -29,7 +29,7 @@ public class AuthLoginEndpointTests : IClassFixture<AuthApiFactory>
     [Fact]
     public async Task Login_WithConfiguredCredentials_ReturnsBearerTokenAndExpiration()
     {
-        using var response = await PostLoginAsync("FAROUK", AuthApiFactory.Password);
+        using var response = await PostLoginAsync(AuthApiFactory.Username.ToUpperInvariant(), AuthApiFactory.Password);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -76,12 +76,15 @@ public class AuthLoginEndpointTests : IClassFixture<AuthApiFactory>
     }
 
     [Fact]
-    public async Task Me_IsOpenWithoutTokenAndReturnsClaimsWhenTokenIsProvided()
+    public async Task Me_RequiresTokenAndReturnsClaimsForAuthenticatedUser()
     {
         using var anonymousResponse = await _client.GetAsync("/api/Auth/Me");
-        Assert.Equal(HttpStatusCode.OK, anonymousResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousResponse.StatusCode);
         using (var anonymousJson = JsonDocument.Parse(await anonymousResponse.Content.ReadAsStringAsync()))
-            Assert.Equal(JsonValueKind.Null, anonymousJson.RootElement.GetProperty("name").ValueKind);
+        {
+            Assert.False(anonymousJson.RootElement.GetProperty("success").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, anonymousJson.RootElement.GetProperty("resource").ValueKind);
+        }
 
         using var loginResponse = await PostLoginAsync(AuthApiFactory.Username, AuthApiFactory.Password);
         loginResponse.EnsureSuccessStatusCode();
@@ -96,6 +99,35 @@ public class AuthLoginEndpointTests : IClassFixture<AuthApiFactory>
         Assert.Equal(HttpStatusCode.OK, authorizedResponse.StatusCode);
         using var meJson = JsonDocument.Parse(await authorizedResponse.Content.ReadAsStringAsync());
         Assert.Equal(AuthApiFactory.Username, meJson.RootElement.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Cors_PreflightAllowsConfiguredFrontendOrigin()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/tracks")
+        {
+            Headers = { { "Origin", "http://localhost:4200" }, { "Access-Control-Request-Method", "POST" } }
+        };
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("http://localhost:4200", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.Contains("POST", response.Headers.GetValues("Access-Control-Allow-Methods").Single());
+    }
+
+    [Theory]
+    [InlineData("/api/unknown-route")]
+    [InlineData("/api/tracks/not-a-guid/details")]
+    public async Task UnknownRoutes_ReturnLocalizedGeneralResponse404(string path)
+    {
+        using var response = await _client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(json.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(404, json.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("resource").ValueKind);
     }
 
     private Task<HttpResponseMessage> PostLoginAsync(string username, string password) =>
@@ -115,10 +147,11 @@ public class AuthLoginEndpointTests : IClassFixture<AuthApiFactory>
 
 public class AuthApiFactory : WebApplicationFactory<Program>
 {
-    public const string Username = "farouk";
-    public const string Password = "admin";
+    public const string Username = "api-test-user";
+    public const string Password = "test-only-password";
     private const string SigningKey = "0123456789abcdef0123456789abcdef-test-key";
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly Dictionary<string, string?> _originalEnvironment = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -130,9 +163,8 @@ public class AuthApiFactory : WebApplicationFactory<Program>
                 ["JwtSettings:Issuer"] = "JwtEndpointTests.Issuer",
                 ["JwtSettings:Audience"] = "JwtEndpointTests.Audience",
                 ["JwtSettings:ExpirationMinutes"] = "10",
-                ["JwtSettings:DevelopmentUser"] = Username,
-                ["JwtSettings:DevelopmentPassword"] = Password,
-                ["Swagger:Enabled"] = "true"
+                ["Auth:Username"] = Username,
+                ["Auth:Password"] = Password
             }));
         builder.ConfigureTestServices(services =>
         {
@@ -146,14 +178,20 @@ public class AuthApiFactory : WebApplicationFactory<Program>
 
     public AuthApiFactory()
     {
-        Environment.SetEnvironmentVariable("JwtSettings__Key", SigningKey);
-        Environment.SetEnvironmentVariable("JwtSettings__Issuer", "JwtEndpointTests.Issuer");
-        Environment.SetEnvironmentVariable("JwtSettings__Audience", "JwtEndpointTests.Audience");
-        Environment.SetEnvironmentVariable("JwtSettings__ExpirationMinutes", "10");
-        Environment.SetEnvironmentVariable("JwtSettings__DevelopmentUser", Username);
-        Environment.SetEnvironmentVariable("JwtSettings__DevelopmentPassword", Password);
+        SetTestEnvironmentVariable("JwtSettings__Key", SigningKey);
+        SetTestEnvironmentVariable("JwtSettings__Issuer", "JwtEndpointTests.Issuer");
+        SetTestEnvironmentVariable("JwtSettings__Audience", "JwtEndpointTests.Audience");
+        SetTestEnvironmentVariable("JwtSettings__ExpirationMinutes", "10");
+        SetTestEnvironmentVariable("Auth__Username", Username);
+        SetTestEnvironmentVariable("Auth__Password", Password);
         _connection.Open();
         EnsureTestDatabaseAsync().GetAwaiter().GetResult();
+    }
+
+    private void SetTestEnvironmentVariable(string name, string value)
+    {
+        _originalEnvironment[name] = Environment.GetEnvironmentVariable(name);
+        Environment.SetEnvironmentVariable(name, value);
     }
 
     private async Task EnsureTestDatabaseAsync()
@@ -161,7 +199,12 @@ public class AuthApiFactory : WebApplicationFactory<Program>
         var options = new DbContextOptionsBuilder<DBContext>().UseSqlite(_connection).Options;
         await using var context = new DBContext(options);
         await context.Database.EnsureCreatedAsync();
-        var unitOfWork = new FullstackSoftwareEngineerTask.Infrastructure.Repositories.UnitOfWork(context);
+        var unitOfWork = new FullstackSoftwareEngineerTask.Infrastructure.Repositories.UnitOfWork(
+            context,
+            new FullstackSoftwareEngineerTask.Infrastructure.Repositories.ArtistRepository(context),
+            new FullstackSoftwareEngineerTask.Infrastructure.Repositories.TrackRepository(context),
+            new FullstackSoftwareEngineerTask.Infrastructure.Repositories.DspRepository(context),
+            new FullstackSoftwareEngineerTask.Infrastructure.Repositories.TrackDistributionRepository(context));
         await new DatabaseSeeder(unitOfWork).SeedAsync();
     }
 
@@ -169,7 +212,11 @@ public class AuthApiFactory : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         if (disposing)
+        {
             _connection.Dispose();
+            foreach (var (name, value) in _originalEnvironment)
+                Environment.SetEnvironmentVariable(name, value);
+        }
     }
 }
 

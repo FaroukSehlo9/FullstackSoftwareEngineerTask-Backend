@@ -26,4 +26,11 @@ public class GeneralMessages
     public const string EnumRetrieved = nameof(EnumRetrieved);
     public const string EnumNotFound = nameof(EnumNotFound);
     public const string DspListRetrieved = nameof(DspListRetrieved);
+    public const string InvalidRequest = nameof(InvalidRequest);
+    public const string RouteNotFound = nameof(RouteNotFound);
+    public const string UnexpectedError = nameof(UnexpectedError);
+    public const string InvalidPagination = nameof(InvalidPagination);
+    public const string DuplicateDspIds = nameof(DuplicateDspIds);
+    public const string TrackStatusTransitionInvalid = nameof(TrackStatusTransitionInvalid);
+    public const string ArtistNotFound = nameof(ArtistNotFound);
 }

@@ -6,6 +6,8 @@ using Microsoft.OpenApi;
 using FullstackSoftwareEngineerTask.API.Extensions;
 using FullstackSoftwareEngineerTask.API.Middleware;
 using FullstackSoftwareEngineerTask.API.Utilities;
+using FullstackSoftwareEngineerTask.API.Serialization;
+using FullstackSoftwareEngineerTask.API.OpenApi;
 using FullstackSoftwareEngineerTask.Application.Common.SharedResources;
 using FullstackSoftwareEngineerTask.Application.Communications;
 using System.Net;
@@ -43,22 +45,38 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     };
 });
 builder.Services.AddAuthorization(options =>
-    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
-        .RequireAuthenticatedUser()
-        .Build());
+    options.DefaultPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser().Build());
 builder.Services.AddControllers(options => options.Filters.AddService<FullstackSoftwareEngineerTask.API.ActionFilter.GeneralResponseFilter>())
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter<TrackStatus>());
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter<DistributionStatus>());
+        options.JsonSerializerOptions.Converters.Add(new GeneralResponseJsonConverterFactory());
     });
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var messages = context.HttpContext.RequestServices
+            .GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<GeneralMessages>>();
+        var response = new GeneralResponse<object>(messages[GeneralMessages.InvalidRequest], HttpStatusCode.BadRequest);
+        return new Microsoft.AspNetCore.Mvc.BadRequestObjectResult(response);
+    };
+});
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(options =>
+if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
+    builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo { Title = "FullstackSoftwareEngineerTask-Backend API", Version = "v1" });
+    options.SchemaFilter<DescriptionAttributeSchemaFilter>();
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme { Name = "Authorization", In = ParameterLocation.Header, Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT" });
     options.AddSecurityRequirement(document => new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("Bearer", document)] = [] });
 });
+var corsOrigins = (builder.Configuration["App:CorsOrigins"] ?? string.Empty)
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
+    .WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.AddLocalization();
 var supportedCultures = new[] { "en", "ar" };
 var localizationOptions = new RequestLocalizationOptions()
@@ -74,8 +92,8 @@ if (!app.Environment.IsEnvironment("Testing"))
     await using var scope = app.Services.CreateAsyncScope();
     try
     {
-        var insertedCount = await scope.ServiceProvider.GetRequiredService<FullstackSoftwareEngineerTask.Infrastructure.Seeding.DatabaseSeeder>().SeedAsync();
-        app.Logger.LogInformation("Database seeding complete; inserted {InsertedCount} artist records.", insertedCount);
+        var seedCounts = await scope.ServiceProvider.GetRequiredService<FullstackSoftwareEngineerTask.Infrastructure.Seeding.DatabaseSeeder>().SeedAsync();
+        app.Logger.LogInformation("Database seeding complete: {Artists} artists, {Tracks} tracks, {Dsps} DSPs, {Distributions} distributions inserted.", seedCounts.Artists, seedCounts.Tracks, seedCounts.Dsps, seedCounts.Distributions);
     }
     catch (Exception exception)
     {
@@ -84,7 +102,19 @@ if (!app.Environment.IsEnvironment("Testing"))
 }
 app.UseMiddleware<ErrorHandlerMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
-if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled")) { app.UseSwagger(); app.UseSwaggerUI(o => o.SwaggerEndpoint("/swagger/v1/swagger.json", "FullstackSoftwareEngineerTask-Backend API v1")); }
+app.UseStatusCodePages(async statusContext =>
+{
+    if (statusContext.HttpContext.Response.StatusCode != StatusCodes.Status404NotFound)
+        return;
+    var messages = statusContext.HttpContext.RequestServices
+        .GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<GeneralMessages>>();
+    statusContext.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+    await statusContext.HttpContext.Response.WriteAsJsonAsync(
+        new GeneralResponse<object>(messages[GeneralMessages.RouteNotFound], HttpStatusCode.NotFound));
+});
+app.UseRouting();
+app.UseCors("Frontend");
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")) { app.UseSwagger(); app.UseSwaggerUI(o => o.SwaggerEndpoint("/swagger/v1/swagger.json", "FullstackSoftwareEngineerTask-Backend API v1")); }
 if (!app.Environment.IsEnvironment("Testing"))
     app.UseHttpsRedirection();
 app.UseAuthentication();

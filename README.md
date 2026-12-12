@@ -15,23 +15,39 @@ The solution contains five projects:
 ## Prerequisites and Setup
 
 - .NET 10 SDK (`global.json` pins `10.0.100` and permits later minor versions).
-- SQL Server LocalDB or a SQL Server instance for local API use.
+- SQL Server for local API use (Docker Compose instructions follow). Integration tests use SQLite in-memory and do not require SQL Server.
 - `dotnet-ef` 10.0.12 to generate migrations, if needed:
 
   ```sh
   dotnet tool install --global dotnet-ef --version 10.0.12
   ```
 
-Set `ConnectionStrings:DefaultConnection` and a `JwtSettings:Key` of at least 32 UTF-8 bytes in local .NET User Secrets. The project User Secrets ID is `FullstackSoftwareEngineerTask-Backend-LocalDevelopment`.
+Set `ConnectionStrings:DefaultConnection`, a `JwtSettings:Key` of at least 32 UTF-8 bytes, `JwtSettings:Issuer`, `JwtSettings:Audience`, `Auth:Username`, and `Auth:Password` in local .NET User Secrets. No login credentials or signing key are checked into the repository. Use separate, rotated credentials in each deployment environment.
 
 ```sh
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<sql-server-connection-string>" --project FullstackSoftwareEngineerTask.API
 dotnet user-secrets set "JwtSettings:Key" "<random-secret-at-least-32-bytes>" --project FullstackSoftwareEngineerTask.API
+dotnet user-secrets set "Auth:Username" "<local-operator-username>" --project FullstackSoftwareEngineerTask.API
+dotnet user-secrets set "Auth:Password" "<local-operator-password>" --project FullstackSoftwareEngineerTask.API
 ```
 
-The configured development login is `farouk` / `admin`. It can be overridden locally through `JwtSettings:DevelopmentUser` and `JwtSettings:DevelopmentPassword` User Secrets.
+For production, set the corresponding environment variables `ConnectionStrings__DefaultConnection`, `JwtSettings__Key`, `JwtSettings__Issuer`, `JwtSettings__Audience`, `Auth__Username`, and `Auth__Password` through a deployment secret manager. Rotate any credentials previously distributed outside a secret manager.
 
-Start the API and open Swagger at `https://localhost:7043/swagger` when using the HTTPS launch profile:
+### Local SQL Server with Docker Compose
+
+Docker Compose starts SQL Server 2022 Developer with a persistent volume. Set `MSSQL_SA_PASSWORD` in the shell or a git-ignored `.env` file, then run:
+
+```sh
+docker compose up -d sqlserver
+```
+
+Use a connection string such as `Server=localhost,1433;Database=FullstackSoftwareEngineerTask;User Id=sa;Password=<MSSQL_SA_PASSWORD>;Encrypt=True;TrustServerCertificate=True` in User Secrets. The API does not silently switch database providers; tests use their own SQLite in-memory database. Apply migrations to the local container only when you intentionally choose to provision it.
+
+## Base URL and API Prefix
+
+The launch profile serves `http://localhost:5043` and `https://localhost:7043`; all API routes use the `/api` prefix. Configure a deployed host as the frontend's API base URL ending in `/api`. No live backend URL is configured in this repository, so the deployment owner must supply it.
+
+Start the API and open Swagger at `https://localhost:7043/swagger` in Development. Swagger is not enabled in production:
 
 ```sh
 dotnet run --project FullstackSoftwareEngineerTask.API
@@ -39,11 +55,11 @@ dotnet run --project FullstackSoftwareEngineerTask.API
 
 ## Authentication and Authorization
 
-`POST /api/Auth/Login` accepts `username` and `password` and returns a JWT for valid configured credentials. Include it as `Authorization: Bearer <token>` on protected write endpoints. Authorization is required by default; login and the listed read endpoints explicitly allow anonymous access.
+`POST /api/Auth/Login` accepts `username` and `password` and returns a JWT for valid configured credentials. Include it as `Authorization: Bearer <token>` on protected write endpoints. Controllers inherit `[Authorize]` from `BaseApiController`; login and read endpoints explicitly allow anonymous access.
 
 An unauthenticated or invalid-token request to a protected endpoint returns HTTP 401 with a JSON `GeneralResponse<T>` body: `success: false`, a localized `message`, `status: 401`, `resource: null`, and `resourceCount: 0`. The response retains `WWW-Authenticate: Bearer`.
 
-`GET /api/Auth/Me` is open and returns the current user's name (or `null`) as a plain response object. Login, Artist, Track, and authorization error responses use the shared `GeneralResponse<T>` envelope.
+`GET /api/Auth/Me` requires a Bearer token and returns the authenticated user's name as a plain response object. Login, Artist, Track, DSP, and authorization error responses use the shared `GeneralResponse<T>` envelope. Successful create operations return `201 Created` with a `Location` header when a read route exists for the created resource.
 
 ## Localization
 
@@ -54,22 +70,27 @@ An unauthenticated or invalid-token request to a protected endpoint returns HTTP
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
 | `POST` | `/api/Auth/Login` | Anonymous | Validate configured credentials and issue a JWT. |
-| `GET` | `/api/Auth/Me` | Anonymous | Return the current claim name or `null`. |
-| `GET` | `/api/artists` | Anonymous | List artists. |
+| `GET` | `/api/Auth/Me` | Bearer JWT | Return the authenticated user's claim name. |
+| `GET` | `/api/artists?page=1&pageSize=20` | Anonymous | Paginated artist list. |
+| `GET` | `/api/artists/{id}` | Anonymous | Retrieve one artist. |
 | `POST` | `/api/artists` | Bearer JWT | Validate and create an artist. |
-| `GET` | `/api/tracks?artistId=&genre=&status=` | Anonymous | List tracks with optional Artist, genre, and status filters; each track includes `artistId` and `artistName`. |
+| `GET` | `/api/tracks?artistId=&genre=&status=&page=1&pageSize=20` | Anonymous | Paginated track list with optional Artist, genre, and status filters; each item includes `artistId` and `artistName`. |
 | `POST` | `/api/tracks` | Bearer JWT | Validate and create a track. |
 | `GET` | `/api/tracks/{id}` | Anonymous | Return track details, including `artistId`, `artistName`, and DSP distribution statuses. |
 | `GET` | `/api/tracks/{id}/details` | Anonymous | Return core track fields, an `artists` list with ArtistDto details, and a `dsps` list with DSP and distribution details. |
 | `POST` | `/api/tracks/{id}/distribute` | Bearer JWT | Submit a track to one or more DSPs. A Draft track becomes Submitted; duplicate track/DSP submissions are rejected. |
 | `PATCH` | `/api/tracks/{id}/status` | Bearer JWT | Update the track status (`Draft`, `Submitted`, or `Distributed`). |
-| `GET` | `/api/dsps` | Anonymous | List DSP IDs and names in `GeneralResponse<List<DspDto>>`, with `resourceCount`. |
+| `GET` | `/api/dsps?page=1&pageSize=20` | Anonymous | Paginated DSP IDs and names in `GeneralResponse<List<DspDto>>`. |
 | `GET` | `/api/Enums` | Anonymous | List CommonEnums enum names and values. |
 | `GET` | `/api/Enums/{enumName}` | Anonymous | Look up an enum name case-insensitively. |
 | `GET` | `/api/Enums/TrackStatus` | Anonymous | Return TrackStatus values; shown as an explicit operation under the `Enums` Swagger tag. |
 | `GET` | `/api/Enums/DistributionStatus` | Anonymous | Return DistributionStatus values; shown as an explicit operation under the `Enums` Swagger tag. |
 
 Successful and feature-level error responses use `GeneralResponse<T>`. Artist email and Track ISRC values are trimmed and checked for uniqueness; Track ISRC is normalized to uppercase. Track status values are `Draft`, `Submitted`, and `Distributed`.
+
+Track creation requires a non-empty `artistId` and valid release date before checking the Artist foreign key. `PATCH /api/tracks/{id}/status` requires a status and permits forward transitions Draft → Submitted → Distributed (no reverse transition); distribution submission also moves a Draft track to Submitted.
+
+Track ISRCs must contain exactly 12 characters: a two-letter country code, three-character registrant code, two-digit year, and five-digit designation. Hyphens are not accepted. `TrackInput` validation and its OpenAPI description expose the format. Lists accept `page` and `pageSize` (defaults 1 and 20; maximum page size 100); responses include the returned page's `resourceCount` and `pagination` metadata with total count and pages. Invalid model state and page settings return localized `GeneralResponse<T>` bodies. Unknown routes and missing resource IDs return 404 envelopes. Track creation requires a non-empty `artistId` and valid release date before checking the Artist foreign key. `PATCH /api/tracks/{id}/status` requires a status and permits forward transitions Draft → Submitted → Distributed (no reverse transition); distribution submission also moves a Draft track to Submitted.
 
 ### Track model
 
@@ -97,16 +118,22 @@ Apply migrations only when you intentionally choose to update a configured datab
 dotnet ef database update --project FullstackSoftwareEngineerTask.Infrastructure --startup-project FullstackSoftwareEngineerTask.API
 ```
 
-At API startup, `DatabaseSeeder` idempotently adds three sample artists, nine linked sample tracks, and three DSPs (Spotify, Apple Music, and YouTube) when missing. The tracks span Pop, Jazz, Arabic Pop, Electronic, Hip-Hop, Indie, and Classical Fusion, and cover `Draft`, `Submitted`, and `Distributed`. It checks normalized Artist emails, ISRCs, and DSP names before insertion, and does not create or migrate the database. If the schema is unavailable, startup logs that seeding was skipped; apply the migrations separately and restart the API.
+At API startup, `DatabaseSeeder` idempotently adds three sample artists, nine linked sample tracks, three DSPs (Spotify, Apple Music, and YouTube), and three sample distribution rows for all seeded Distributed tracks when missing. The tracks span Pop, Jazz, Arabic Pop, Electronic, Hip-Hop, Indie, and Classical Fusion, and cover `Draft`, `Submitted`, and `Distributed`. The fresh baseline is 3 Artists, 9 Tracks, 3 DSPs, and 3 TrackDistributions; a repeat run inserts zero existing records. It checks stable IDs and natural keys (Artist email, ISRC, DSP name, and Track/DSP pair), sets audit fields, and does not create or migrate the database. Startup logs insertion counts separately for each entity type. If the schema is unavailable, startup logs that seeding was skipped; apply the migrations separately and restart the API.
 
 ## Tests
 
-Run the suite from the solution root:
+On a fresh clone, restore and run the standard `.sln` (also available alongside `.slnx` for IDE compatibility):
 
 ```sh
-dotnet test FullstackSoftwareEngineerTask-Backend.slnx --no-restore
+dotnet restore FullstackSoftwareEngineerTask-Backend.sln
+dotnet build FullstackSoftwareEngineerTask-Backend.sln --no-restore
+dotnet test FullstackSoftwareEngineerTask-Backend.sln --no-restore
 ```
 
 API integration tests run in the `Testing` environment against an isolated SQLite in-memory database held open for the `WebApplicationFactory` lifetime. The fixture creates the schema and seeds it through `DatabaseSeeder`, so the tests do not require LocalDB. It also uses ephemeral data protection keys; error logging is guarded so logging-provider failures cannot mask API errors.
 
 Coverage includes login validation and JWT claims, open/protected endpoint access, structured localized 401 responses, Artist and Track validation/creation, duplicate checks, Track filters and full details, DSP listing, bilingual messages, and idempotent seeding.
+
+## Frontend Integration
+
+Configure the frontend API base URL as `http://localhost:5043/api` or `https://localhost:7043/api` for local runs. There is no live backend URL configured in this repository; use the deployment URL supplied by the deployment owner. Set `App:CorsOrigins` as a comma-separated allowlist of exact frontend origins (for example `http://localhost:4200,https://localhost:4200`) in deployment configuration. The API accepts JSON and selects English or Arabic response text from `Accept-Language`; send a Bearer token for protected writes and `/api/Auth/Me`.
