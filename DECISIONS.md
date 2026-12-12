@@ -13,6 +13,8 @@
 * **What AI generated / assisted with:**
   * Automated the solution-wide rename to `FullstackSoftwareEngineerTask-Backend` across project files, folders, namespaces, and configuration defaults.
   * Removed legacy feature entities, controllers, services, DTOs, mappings, and old migrations, then updated DI extensions (`ApplicationExtensions`, `GeneralExtensions`, `InfrastructureExtensions`) and `Program.cs` so the clean baseline compiles with zero warnings/errors.
+  * Simplified authentication to a stateless configured-user JWT flow (`POST /api/Auth/Login` and protected `GET /api/Auth/Me`), removed unused refresh-token cookie configuration/services/options, and kept authentication independent of persistence so the future four-entity task model does not require an unrelated `Users` table.
+  * Added xUnit tests in `FullstackSoftwareEngineerTask.Tests` for the stateless JWT login endpoint (`200`/`400`/`401` cases), `JwtSettingsValidator` startup validation, and `[Authorize]` bearer verification on `/api/Auth/Me`, so the authentication baseline is verified before building the domain features.
 
 ### Domain, Persistence, API & Frontend (Updated as built)
 * *To be updated across subsequent feature commits.*
@@ -21,8 +23,11 @@
 
 ## 2. What security issues did you find (or introduce) in the AI-generated code? How did you handle them?
 
-* **Secrets & Hardcoded Credential Hygiene during Baseline Cleanup:**
-  * During cleanup, placeholder/default credentials and JWT signing key configurations in `appsettings.json` needed strict separation from checked-in source control. I ensured sensitive keys/connection strings rely on `.NET User Secrets` / environment variables rather than committing real secrets, and retained `JwtSettingsValidator` (enforcing a minimum 32-byte signing key, issuer, audience, and zero clock skew) alongside security headers middleware.
+* **Secrets hygiene and authentication attack-surface reduction:**
+  * Kept `ConnectionStrings:DefaultConnection` and `JwtSettings:Key` out of Git by using .NET User Secrets. A ready-to-use `secrets.json` is provided securely in the Google Drive submission document rather than being committed to the public GitHub repository.
+  * Removed unused cookie/refresh-token plumbing to reduce the stateless Bearer API's attack surface and avoid unnecessary CSRF and cookie-handling complexity.
+  * Used `CryptographicOperations.FixedTimeEquals` over SHA-256 password digests when verifying the configured development credential.
+  * Retained `JwtSettingsValidator` for the minimum 32-byte signing key, required issuer/audience, enabled lifetime/signature validation, and kept JWT clock skew at zero alongside security headers middleware.
 * *Additional findings from domain/endpoint implementation will be documented here as features are added.*
 
 ---

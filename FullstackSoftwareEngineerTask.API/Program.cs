@@ -3,11 +3,8 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-using Microsoft.Extensions.Options;
 using FullstackSoftwareEngineerTask.API.Extensions;
 using FullstackSoftwareEngineerTask.API.Middleware;
-using FullstackSoftwareEngineerTask.API.Services;
-using FullstackSoftwareEngineerTask.API.Configuration;
 using FullstackSoftwareEngineerTask.API.Utilities;
 using FullstackSoftwareEngineerTask.Application.Common.SharedResources;
 var builder = WebApplication.CreateBuilder(args);
@@ -34,9 +31,6 @@ builder.Services.AddSwaggerGen(options =>
     options.AddSecurityRequirement(document => new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("Bearer", document)] = [] });
 });
 builder.Services.AddLocalization();
-builder.Services.AddOptions<RefreshTokenCookieOptions>().Bind(builder.Configuration.GetSection("Auth:Cookie")).ValidateOnStart();
-builder.Services.AddSingleton<IValidateOptions<RefreshTokenCookieOptions>, RefreshTokenCookieOptionsValidator>();
-builder.Services.AddScoped<RefreshTokenCookieService>();
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 var app = builder.Build();
@@ -49,3 +43,4 @@ app.UseAuthorization();
 app.MapControllers();
 app.Run();
 public partial class Program;
+

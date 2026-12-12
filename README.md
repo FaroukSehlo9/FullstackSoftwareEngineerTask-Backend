@@ -9,8 +9,8 @@ The solution is split into five projects:
 - `FullstackSoftwareEngineerTask.Domain` — domain base types and repository contracts.
 - `FullstackSoftwareEngineerTask.Application` — generic application service and shared response types.
 - `FullstackSoftwareEngineerTask.Infrastructure` — SQL Server `DBContext`, generic repository, and UnitOfWork.
-- `FullstackSoftwareEngineerTask.API` — HTTP API, JWT authentication, Swagger, and middleware.
-- `FullstackSoftwareEngineerTask.Tests` — xUnit test project, ready for feature tests.
+- `FullstackSoftwareEngineerTask.API` — HTTP API, stateless Bearer JWT authentication, Swagger, and middleware.
+- `FullstackSoftwareEngineerTask.Tests` — xUnit tests for the stateless JWT authentication baseline.
 
 The current repository is a clean base layer. Track, Artist, DSP, and TrackDistribution models and their endpoints have not been added yet.
 
@@ -33,16 +33,16 @@ git clone <repository-url> FullstackSoftwareEngineerTask-Backend
 cd FullstackSoftwareEngineerTask-Backend
 ```
 
-Configure the SQL Server connection string and a JWT signing key containing at least 32 UTF-8 bytes. In Development, .NET User Secrets are preferred:
+Authentication is stateless Bearer JWT. Configure `ConnectionStrings:DefaultConnection` and `JwtSettings:Key` locally; both values are intentionally blank/excluded from checked-in `appsettings.json` and `appsettings.Development.json`. The JWT key must contain at least 32 UTF-8 bytes.
+
+For reviewer convenience, a ready-to-use `secrets.json` is provided alongside the submission in the Google Drive submission document **`FIRSTNAME_SECONDNAME_FULLSTACKDEVELOPER`**. Copy its contents directly into this project's .NET User Secrets file, or apply the keys using the `dotnet user-secrets set` commands below. The project `UserSecretsId` is `FullstackSoftwareEngineerTask-Backend-LocalDevelopment`; on Windows, the file is `%APPDATA%\Microsoft\UserSecrets\FullstackSoftwareEngineerTask-Backend-LocalDevelopment\secrets.json`. User Secrets are local to your machine and are not committed to the repository.
 
 ```sh
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<sql-server-connection-string>" --project FullstackSoftwareEngineerTask.API
 dotnet user-secrets set "JwtSettings:Key" "<random-secret-at-least-32-bytes>" --project FullstackSoftwareEngineerTask.API
 ```
 
-The API project already has a `UserSecretsId`. You can also put these values in `FullstackSoftwareEngineerTask.API/appsettings.Development.json` under `ConnectionStrings:DefaultConnection` and `JwtSettings:Key`; keep real credentials and production secrets out of source control.
-
-The sample login credentials are configured by `JwtSettings:DevelopmentUser` and `JwtSettings:DevelopmentPassword` in appsettings (`admin` / `change-me`). Override them through User Secrets for local use:
+The configured development login is `JwtSettings:DevelopmentUser` / `JwtSettings:DevelopmentPassword` (sample values: `admin` / `change-me`). Override them locally with User Secrets if desired:
 
 ```sh
 dotnet user-secrets set "JwtSettings:DevelopmentUser" "<your-user-name>" --project FullstackSoftwareEngineerTask.API
@@ -70,8 +70,8 @@ Configure `ConnectionStrings:DefaultConnection` before applying the migration. D
 
 ## 5. Obtaining & Using a JWT Token
 
-1. Start the API and open Swagger UI, or call the login endpoint directly. The login request accepts `username` and `password` from `JwtSettings:DevelopmentUser` and `JwtSettings:DevelopmentPassword`.
-2. Example with cURL (replace the credentials if you overrode the sample settings):
+1. Start the API and open Swagger UI, or call `POST /api/Auth/Login`. The request accepts `username` and `password` from `JwtSettings:DevelopmentUser` and `JwtSettings:DevelopmentPassword`.
+2. Example with cURL (replace the sample credentials if you overrode them):
 
    ```sh
    curl -X POST "https://localhost:7043/api/Auth/Login" \
@@ -79,16 +79,26 @@ Configure `ConnectionStrings:DefaultConnection` before applying the migration. D
      -d '{"username":"admin","password":"change-me"}'
    ```
 
-3. Copy the `accessToken` value from the JSON response.
-4. Send it on protected requests as `Authorization: Bearer <token>`, or click Swagger's **Authorize** button and enter the bearer token.
+3. Copy `resource.accessToken` from the JSON response. The token is returned in the standard `GeneralResponse<T>` envelope with `resource.expiresAtUtc` and `resource.tokenType` metadata.
+4. Send it on protected requests using `Authorization: Bearer <token>`, or click Swagger's **Authorize** button and enter the bearer token.
 
-`GET /api/Auth/Me` is the current protected example endpoint. The Track and Artist endpoints below are planned and are not available yet.
+`GET /api/Auth/Me` is the current protected example endpoint. Track and Artist endpoints below are planned and are not available yet.
 
-## 6. API Endpoints Overview
+## 6. Running Tests
+
+Run the xUnit suite from the solution root:
+
+```sh
+dotnet test FullstackSoftwareEngineerTask-Backend.slnx
+```
+
+The current tests cover `POST /api/Auth/Login` with valid credentials (`200 OK` and an `accessToken`), invalid credentials (`401 Unauthorized`), and missing or blank credentials (`400 Bad Request`). They also verify `JwtSettingsValidator` configuration rules and bearer-token access to `GET /api/Auth/Me`.
+
+## 7. API Endpoints Overview
 
 | Method | Endpoint | Status | Purpose |
 |---|---|---|---|
-| `POST` | `/api/Auth/Login` | Implemented | Authenticate configured development credentials and issue a JWT. |
+| `POST` | `/api/Auth/Login` | Implemented | Authenticate the configured development user and issue a stateless JWT. |
 | `POST` | `/api/artists` | Upcoming | Create an artist. |
 | `GET` | `/api/artists` | Upcoming | List artists. |
 | `POST` | `/api/tracks` | Upcoming | Create a track. |
@@ -96,3 +106,4 @@ Configure `ConnectionStrings:DefaultConnection` before applying the migration. D
 | `GET` | `/api/tracks/{id}` | Upcoming | Get a track by ID. |
 | `POST` | `/api/tracks/{id}/distribute` | Upcoming | Start distribution to selected DSPs. |
 | `PATCH` | `/api/tracks/{id}/status` | Upcoming | Update a track's status. |
+

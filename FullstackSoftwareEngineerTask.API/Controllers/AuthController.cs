@@ -1,26 +1,69 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
+using FullstackSoftwareEngineerTask.Application.Communications;
+using FullstackSoftwareEngineerTask.Application.DTOs.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.IdentityModel.Tokens;
 namespace FullstackSoftwareEngineerTask.API.Controllers;
+
 [ApiController, Route("api/[controller]")]
 public sealed class AuthController(IConfiguration configuration) : ControllerBase
 {
     [AllowAnonymous, HttpPost("Login")]
-    public IActionResult Login([FromBody] LoginRequest request)
+    public ActionResult<GeneralResponse<AuthTokenResponse>> Login(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] LoginRequest? request)
     {
-        var user = configuration["JwtSettings:DevelopmentUser"] ?? "admin";
-        var password = configuration["JwtSettings:DevelopmentPassword"] ?? "change-me";
-        if (!string.Equals(request.Username, user, StringComparison.Ordinal) || !string.Equals(request.Password, password, StringComparison.Ordinal)) return Unauthorized();
+        if (request is null || string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
+        {
+            var validationError = new GeneralResponse<AuthTokenResponse>(
+                "Username and password are required.", HttpStatusCode.BadRequest);
+            return BadRequest(validationError);
+        }
+
+        var configuredUser = configuration["JwtSettings:DevelopmentUser"];
+        var configuredPassword = configuration["JwtSettings:DevelopmentPassword"];
+        var usernameMatches = !string.IsNullOrWhiteSpace(configuredUser) &&
+            string.Equals(request.Username.Trim(), configuredUser.Trim(), StringComparison.OrdinalIgnoreCase);
+        var passwordMatches = !string.IsNullOrEmpty(configuredPassword) &&
+            CryptographicOperations.FixedTimeEquals(
+                SHA256.HashData(Encoding.UTF8.GetBytes(request.Password)),
+                SHA256.HashData(Encoding.UTF8.GetBytes(configuredPassword)));
+
+        if (!usernameMatches || !passwordMatches)
+        {
+            var unauthorized = new GeneralResponse<AuthTokenResponse>(
+                "Invalid username or password.", HttpStatusCode.Unauthorized);
+            return Unauthorized(unauthorized);
+        }
+
         var key = configuration["JwtSettings:Key"]!;
-        var expires = DateTime.UtcNow.AddMinutes(configuration.GetValue("JwtSettings:ExpirationMinutes", 60));
-        var token = new JwtSecurityToken(configuration["JwtSettings:Issuer"], configuration["JwtSettings:Audience"], [new Claim(ClaimTypes.Name, request.Username)], expires: expires,
-            signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256));
-        return Ok(new { accessToken = new JwtSecurityTokenHandler().WriteToken(token), expiresAtUtc = expires });
+        var issuer = configuration["JwtSettings:Issuer"]!;
+        var audience = configuration["JwtSettings:Audience"]!;
+        var expiresAtUtc = DateTime.UtcNow.AddMinutes(configuration.GetValue("JwtSettings:ExpirationMinutes", 60));
+        var token = new JwtSecurityToken(
+            issuer: issuer,
+            audience: audience,
+            claims:
+            [
+                new Claim(ClaimTypes.Name, configuredUser!.Trim()),
+                new Claim(JwtRegisteredClaimNames.Sub, configuredUser.Trim()),
+                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            ],
+            expires: expiresAtUtc,
+            signingCredentials: new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
+                SecurityAlgorithms.HmacSha256));
+
+        var tokenResponse = new AuthTokenResponse(
+            new JwtSecurityTokenHandler().WriteToken(token), expiresAtUtc, "Bearer");
+        return Ok(new GeneralResponse<AuthTokenResponse>(tokenResponse, "Login successful."));
     }
+
     [Authorize, HttpGet("Me")]
-    public IActionResult Me() => Ok(new { name = User.Identity?.Name });
+    public ActionResult<CurrentUserResponse> Me() => Ok(new CurrentUserResponse(User.Identity?.Name));
 }
-public sealed record LoginRequest(string Username, string Password);
