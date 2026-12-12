@@ -2,7 +2,7 @@ using FullstackSoftwareEngineerTask.Application.Communications;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 namespace FullstackSoftwareEngineerTask.API.ActionFilter;
-public sealed class GeneralResponseFilter : IAsyncResultFilter
+public class GeneralResponseFilter : IAsyncResultFilter
 {
     public Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next)
     {

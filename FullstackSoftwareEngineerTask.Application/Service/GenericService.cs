@@ -3,7 +3,7 @@ using FullstackSoftwareEngineerTask.Domain.IRepositories;
 
 namespace FullstackSoftwareEngineerTask.Application.Service;
 
-public sealed class GenericService<TEntity>(IUnitOfWork unitOfWork) : IGenericService<TEntity>
+public class GenericService<TEntity>(IUnitOfWork unitOfWork) : IGenericService<TEntity>
     where TEntity : class
 {
     private readonly IGenericRepository<TEntity> _repository = unitOfWork.Repository<TEntity>();
@@ -14,11 +14,10 @@ public sealed class GenericService<TEntity>(IUnitOfWork unitOfWork) : IGenericSe
     public async Task<TEntity> AddAsync(TEntity entity, CancellationToken cancellationToken = default)
     {
         await _repository.AddAsync(entity, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveAsync();
         return entity;
     }
     public void Update(TEntity entity) => _repository.Update(entity);
     public void Remove(TEntity entity) => _repository.Remove(entity);
-    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
-        unitOfWork.SaveChangesAsync(cancellationToken);
+    public Task SaveAsync() => unitOfWork.SaveAsync();
 }

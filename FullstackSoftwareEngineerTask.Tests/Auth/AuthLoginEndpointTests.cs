@@ -5,10 +5,19 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
+using Microsoft.AspNetCore.DataProtection;
+using FullstackSoftwareEngineerTask.Domain.IRepositories;
+using FullstackSoftwareEngineerTask.Infrastructure.Persistence;
+using FullstackSoftwareEngineerTask.Infrastructure.Seeding;
 
 namespace FullstackSoftwareEngineerTask.Tests.Auth;
 
-public sealed class AuthLoginEndpointTests : IClassFixture<AuthApiFactory>
+public class AuthLoginEndpointTests : IClassFixture<AuthApiFactory>
 {
     private readonly HttpClient _client;
 
@@ -20,7 +29,7 @@ public sealed class AuthLoginEndpointTests : IClassFixture<AuthApiFactory>
     [Fact]
     public async Task Login_WithConfiguredCredentials_ReturnsBearerTokenAndExpiration()
     {
-        using var response = await PostLoginAsync("CONFIGURED-USER", AuthApiFactory.Password);
+        using var response = await PostLoginAsync("FAROUK", AuthApiFactory.Password);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -67,10 +76,12 @@ public sealed class AuthLoginEndpointTests : IClassFixture<AuthApiFactory>
     }
 
     [Fact]
-    public async Task Me_RequiresBearerTokenAndAcceptsTokenFromLogin()
+    public async Task Me_IsOpenWithoutTokenAndReturnsClaimsWhenTokenIsProvided()
     {
         using var anonymousResponse = await _client.GetAsync("/api/Auth/Me");
-        Assert.Equal(HttpStatusCode.Unauthorized, anonymousResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, anonymousResponse.StatusCode);
+        using (var anonymousJson = JsonDocument.Parse(await anonymousResponse.Content.ReadAsStringAsync()))
+            Assert.Equal(JsonValueKind.Null, anonymousJson.RootElement.GetProperty("name").ValueKind);
 
         using var loginResponse = await PostLoginAsync(AuthApiFactory.Username, AuthApiFactory.Password);
         loginResponse.EnsureSuccessStatusCode();
@@ -102,11 +113,36 @@ public sealed class AuthLoginEndpointTests : IClassFixture<AuthApiFactory>
     }
 }
 
-public sealed class AuthApiFactory : WebApplicationFactory<Program>
+public class AuthApiFactory : WebApplicationFactory<Program>
 {
-    public const string Username = "configured-user";
-    public const string Password = "a-test-password-with-enough-entropy";
+    public const string Username = "farouk";
+    public const string Password = "admin";
     private const string SigningKey = "0123456789abcdef0123456789abcdef-test-key";
+    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["JwtSettings:Key"] = SigningKey,
+                ["JwtSettings:Issuer"] = "JwtEndpointTests.Issuer",
+                ["JwtSettings:Audience"] = "JwtEndpointTests.Audience",
+                ["JwtSettings:ExpirationMinutes"] = "10",
+                ["JwtSettings:DevelopmentUser"] = Username,
+                ["JwtSettings:DevelopmentPassword"] = Password,
+                ["Swagger:Enabled"] = "false"
+            }));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddDataProtection().UseEphemeralDataProtectionProvider();
+            services.RemoveAll<DbContextOptions<DBContext>>();
+            services.RemoveAll<DBContext>();
+            services.RemoveAll<Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<DBContext>>();
+            services.AddDbContext<DBContext>(options => options.UseSqlite(_connection));
+        });
+    }
 
     public AuthApiFactory()
     {
@@ -116,22 +152,24 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("JwtSettings__ExpirationMinutes", "10");
         Environment.SetEnvironmentVariable("JwtSettings__DevelopmentUser", Username);
         Environment.SetEnvironmentVariable("JwtSettings__DevelopmentPassword", Password);
+        _connection.Open();
+        EnsureTestDatabaseAsync().GetAwaiter().GetResult();
     }
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
+
+    private async Task EnsureTestDatabaseAsync()
     {
-        builder.UseEnvironment("Testing");
-        builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-            new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:DefaultConnection"] = "Server=(localdb)\\MSSQLLocalDB;Database=JwtEndpointTests;Trusted_Connection=True;TrustServerCertificate=True",
-                ["JwtSettings:Key"] = SigningKey,
-                ["JwtSettings:Issuer"] = "JwtEndpointTests.Issuer",
-                ["JwtSettings:Audience"] = "JwtEndpointTests.Audience",
-                ["JwtSettings:ExpirationMinutes"] = "10",
-                ["JwtSettings:DevelopmentUser"] = Username,
-                ["JwtSettings:DevelopmentPassword"] = Password,
-                ["Swagger:Enabled"] = "false"
-            }));
+        var options = new DbContextOptionsBuilder<DBContext>().UseSqlite(_connection).Options;
+        await using var context = new DBContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var unitOfWork = new FullstackSoftwareEngineerTask.Infrastructure.Repositories.UnitOfWork(context);
+        await new DatabaseSeeder(unitOfWork).SeedAsync();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+            _connection.Dispose();
     }
 }
 

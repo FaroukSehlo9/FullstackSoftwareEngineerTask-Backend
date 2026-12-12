@@ -2,7 +2,7 @@ using System.Net;
 
 namespace FullstackSoftwareEngineerTask.Application.Communications;
 
-public sealed class GeneralResponse<T>
+public class GeneralResponse<T>
 {
     public bool Success { get; init; }
     public string Message { get; init; } = string.Empty;

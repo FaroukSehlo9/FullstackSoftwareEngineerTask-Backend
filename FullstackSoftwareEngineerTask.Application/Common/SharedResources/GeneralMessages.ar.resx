@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="LoginRequired" xml:space="preserve"><value>مطلوب تسجيل الدخول</value></data>
+  <data name="ArtistListRetrieved" xml:space="preserve"><value>تم استرجاع الفنانين بنجاح.</value></data>
+  <data name="ArtistCreated" xml:space="preserve"><value>تم إنشاء الفنان بنجاح.</value></data>
+  <data name="ArtistInputInvalid" xml:space="preserve"><value>يرجى إدخال اسم وبريد إلكتروني وبلد صالحين.</value></data>
+  <data name="ArtistEmailAlreadyExists" xml:space="preserve"><value>يوجد فنان بهذا البريد الإلكتروني بالفعل.</value></data>
+  <data name="UsernamePasswordRequired" xml:space="preserve"><value>اسم المستخدم وكلمة المرور مطلوبان.</value></data>
+  <data name="InvalidUsernameOrPassword" xml:space="preserve"><value>اسم المستخدم أو كلمة المرور غير صحيحة.</value></data>
+  <data name="LoginSuccessful" xml:space="preserve"><value>تم تسجيل الدخول بنجاح.</value></data>
+</root>

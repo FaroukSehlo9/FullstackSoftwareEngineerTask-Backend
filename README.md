@@ -12,7 +12,7 @@ The solution is split into five projects:
 - `FullstackSoftwareEngineerTask.API` — HTTP API, stateless Bearer JWT authentication, Swagger, and middleware.
 - `FullstackSoftwareEngineerTask.Tests` — xUnit tests for the stateless JWT authentication baseline.
 
-The current repository is a clean base layer. Track, Artist, DSP, and TrackDistribution models and their endpoints have not been added yet.
+The Artist persistence model and read/create endpoints are implemented. Track, DSP, and TrackDistribution domain features remain future work.
 
 ## 2. Prerequisites
 
@@ -42,7 +42,7 @@ dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<sql-server-conne
 dotnet user-secrets set "JwtSettings:Key" "<random-secret-at-least-32-bytes>" --project FullstackSoftwareEngineerTask.API
 ```
 
-The configured development login is `JwtSettings:DevelopmentUser` / `JwtSettings:DevelopmentPassword` (sample values: `admin` / `change-me`). Override them locally with User Secrets if desired:
+The configured development login is `farouk` / `admin` (`JwtSettings:DevelopmentUser` / `JwtSettings:DevelopmentPassword`). Override them locally with User Secrets if desired:
 
 ```sh
 dotnet user-secrets set "JwtSettings:DevelopmentUser" "<your-user-name>" --project FullstackSoftwareEngineerTask.API
@@ -59,14 +59,16 @@ With the provided HTTPS launch profile, Swagger UI is at [https://localhost:7043
 
 ## 4. Running EF Core Migrations
 
-The current `DBContext` is intentionally empty and there are no migrations yet. After adding the Track, Artist, DSP, and TrackDistribution entities and registering their model configuration, create and apply a migration from the solution root:
+The current EF model contains the Artist entity. Migration `20261212013649_AddArtistEntity` creates its table. Create future migrations from the solution root with:
 
 ```sh
 dotnet ef migrations add <MigrationName> --project FullstackSoftwareEngineerTask.Infrastructure --startup-project FullstackSoftwareEngineerTask.API
 dotnet ef database update --project FullstackSoftwareEngineerTask.Infrastructure --startup-project FullstackSoftwareEngineerTask.API
 ```
 
-Configure `ConnectionStrings:DefaultConnection` before applying the migration. Database seeding is also upcoming: the target development dataset should include **at least 3 artists**, **8 tracks across multiple genres and statuses**, and **3 DSPs: Spotify, Apple Music, and YouTube**. Seeding has not been implemented in this base layer.
+Configure `ConnectionStrings:DefaultConnection` before applying migrations. Applying migrations remains a manual step; no migration is applied automatically.
+
+After the Artist migration has been applied, API startup runs an idempotent seeder for three sample MENA artists (Qatar, Egypt, and Jordan). It adds missing records by normalized email and does not create or update the database. If the database is unavailable or the migration has not been applied, startup logs that seeding was skipped; apply the migration and restart the API.
 
 ## 5. Obtaining & Using a JWT Token
 
@@ -76,13 +78,13 @@ Configure `ConnectionStrings:DefaultConnection` before applying the migration. D
    ```sh
    curl -X POST "https://localhost:7043/api/Auth/Login" \
      -H "Content-Type: application/json" \
-     -d '{"username":"admin","password":"change-me"}'
+     -d '{"username":"farouk","password":"admin"}'
    ```
 
 3. Copy `resource.accessToken` from the JSON response. The token is returned in the standard `GeneralResponse<T>` envelope with `resource.expiresAtUtc` and `resource.tokenType` metadata.
-4. Send it on protected requests using `Authorization: Bearer <token>`, or click Swagger's **Authorize** button and enter the bearer token.
+4. Send it on protected write requests using `Authorization: Bearer <token>`, or click Swagger's **Authorize** button and enter the bearer token. Endpoints are protected by default; explicitly anonymous login and read endpoints remain open.
 
-`GET /api/Auth/Me` is the current protected example endpoint. Track and Artist endpoints below are planned and are not available yet.
+`GET /api/Auth/Me` is open and returns current claims when a valid token is provided, or a null name without one. Artist listing is open; creating an artist and future endpoints require a Bearer token unless marked anonymous.
 
 ## 6. Running Tests
 
@@ -99,8 +101,8 @@ The current tests cover `POST /api/Auth/Login` with valid credentials (`200 OK` 
 | Method | Endpoint | Status | Purpose |
 |---|---|---|---|
 | `POST` | `/api/Auth/Login` | Implemented | Authenticate the configured development user and issue a stateless JWT. |
-| `POST` | `/api/artists` | Upcoming | Create an artist. |
-| `GET` | `/api/artists` | Upcoming | List artists. |
+| `POST` | `/api/artists` | Implemented (JWT required) | Create an artist. |
+| `GET` | `/api/artists` | Implemented (anonymous) | List artists. |
 | `POST` | `/api/tracks` | Upcoming | Create a track. |
 | `GET` | `/api/tracks?artistId=&genre=&status=` | Upcoming | Filter tracks by artist, genre, or status. |
 | `GET` | `/api/tracks/{id}` | Upcoming | Get a track by ID. |

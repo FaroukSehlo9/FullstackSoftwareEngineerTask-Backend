@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using FullstackSoftwareEngineerTask.Application.Communications;
+using FullstackSoftwareEngineerTask.Application.Common.SharedResources;
 using FullstackSoftwareEngineerTask.Application.DTOs.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +13,9 @@ using Microsoft.IdentityModel.Tokens;
 namespace FullstackSoftwareEngineerTask.API.Controllers;
 
 [ApiController, Route("api/[controller]")]
-public sealed class AuthController(IConfiguration configuration) : ControllerBase
+public class AuthController(
+    IConfiguration configuration,
+    Microsoft.Extensions.Localization.IStringLocalizer<GeneralMessages> messages) : ControllerBase
 {
     [AllowAnonymous, HttpPost("Login")]
     public ActionResult<GeneralResponse<AuthTokenResponse>> Login(
@@ -21,7 +24,7 @@ public sealed class AuthController(IConfiguration configuration) : ControllerBas
         if (request is null || string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
         {
             var validationError = new GeneralResponse<AuthTokenResponse>(
-                "Username and password are required.", HttpStatusCode.BadRequest);
+                messages[nameof(GeneralMessages.UsernamePasswordRequired)], HttpStatusCode.BadRequest);
             return BadRequest(validationError);
         }
 
@@ -37,7 +40,7 @@ public sealed class AuthController(IConfiguration configuration) : ControllerBas
         if (!usernameMatches || !passwordMatches)
         {
             var unauthorized = new GeneralResponse<AuthTokenResponse>(
-                "Invalid username or password.", HttpStatusCode.Unauthorized);
+                messages[nameof(GeneralMessages.InvalidUsernameOrPassword)], HttpStatusCode.Unauthorized);
             return Unauthorized(unauthorized);
         }
 
@@ -61,9 +64,9 @@ public sealed class AuthController(IConfiguration configuration) : ControllerBas
 
         var tokenResponse = new AuthTokenResponse(
             new JwtSecurityTokenHandler().WriteToken(token), expiresAtUtc, "Bearer");
-        return Ok(new GeneralResponse<AuthTokenResponse>(tokenResponse, "Login successful."));
+        return Ok(new GeneralResponse<AuthTokenResponse>(tokenResponse, messages[nameof(GeneralMessages.LoginSuccessful)]));
     }
 
-    [Authorize, HttpGet("Me")]
+    [AllowAnonymous, HttpGet("Me")]
     public ActionResult<CurrentUserResponse> Me() => Ok(new CurrentUserResponse(User.Identity?.Name));
 }

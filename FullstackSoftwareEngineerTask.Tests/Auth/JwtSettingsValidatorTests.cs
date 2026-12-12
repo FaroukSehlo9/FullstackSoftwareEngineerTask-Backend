@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace FullstackSoftwareEngineerTask.Tests.Auth;
 
-public sealed class JwtSettingsValidatorTests
+public class JwtSettingsValidatorTests
 {
     [Fact]
     public void Validate_WithCompleteSettings_DoesNotThrow()

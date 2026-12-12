@@ -1,5 +1,5 @@
 namespace FullstackSoftwareEngineerTask.API.Middleware;
-public sealed class SecurityHeadersMiddleware(RequestDelegate next)
+public class SecurityHeadersMiddleware(RequestDelegate next)
 {
     public async Task Invoke(HttpContext context)
     {

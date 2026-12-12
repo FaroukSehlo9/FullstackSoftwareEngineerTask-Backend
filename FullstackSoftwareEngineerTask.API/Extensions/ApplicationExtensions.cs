@@ -9,6 +9,7 @@ public static class ApplicationExtensions
         services.AddScoped<BaseActionFilter>();
         services.AddScoped<GeneralResponseFilter>();
         services.AddScoped(typeof(IGenericService<>), typeof(GenericService<>));
+        services.AddScoped<IArtistService, ArtistService>();
         return services;
     }
 }

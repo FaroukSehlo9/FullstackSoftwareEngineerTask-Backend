@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="LoginRequired" xml:space="preserve"><value>Login required</value></data>
+  <data name="ArtistListRetrieved" xml:space="preserve"><value>Artists retrieved.</value></data>
+  <data name="ArtistCreated" xml:space="preserve"><value>Artist created.</value></data>
+  <data name="ArtistInputInvalid" xml:space="preserve"><value>Provide a valid name, email, and country.</value></data>
+  <data name="ArtistEmailAlreadyExists" xml:space="preserve"><value>An artist with this email already exists.</value></data>
+  <data name="UsernamePasswordRequired" xml:space="preserve"><value>Username and password are required.</value></data>
+  <data name="InvalidUsernameOrPassword" xml:space="preserve"><value>Invalid username or password.</value></data>
+  <data name="LoginSuccessful" xml:space="preserve"><value>Login successful.</value></data>
+</root>

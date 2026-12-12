@@ -13,7 +13,7 @@
 * **What AI generated / assisted with:**
   * Automated the solution-wide rename to `FullstackSoftwareEngineerTask-Backend` across project files, folders, namespaces, and configuration defaults.
   * Removed legacy feature entities, controllers, services, DTOs, mappings, and old migrations, then updated DI extensions (`ApplicationExtensions`, `GeneralExtensions`, `InfrastructureExtensions`) and `Program.cs` so the clean baseline compiles with zero warnings/errors.
-  * Simplified authentication to a stateless configured-user JWT flow (`POST /api/Auth/Login` and protected `GET /api/Auth/Me`), removed unused refresh-token cookie configuration/services/options, and kept authentication independent of persistence so the future four-entity task model does not require an unrelated `Users` table.
+  * Simplified authentication to a stateless configured-user JWT flow (`POST /api/Auth/Login` and open `GET /api/Auth/Me`), removed unused refresh-token cookie configuration/services/options, and kept authentication independent of persistence so the task model does not require an unrelated `Users` table. The API uses a fallback authorization policy, with explicitly anonymous login and read endpoints.
   * Added xUnit tests in `FullstackSoftwareEngineerTask.Tests` for the stateless JWT login endpoint (`200`/`400`/`401` cases), `JwtSettingsValidator` startup validation, and `[Authorize]` bearer verification on `/api/Auth/Me`, so the authentication baseline is verified before building the domain features.
 
 ### Domain, Persistence, API & Frontend (Updated as built)

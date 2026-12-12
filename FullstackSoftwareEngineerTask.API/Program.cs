@@ -7,6 +7,8 @@ using FullstackSoftwareEngineerTask.API.Extensions;
 using FullstackSoftwareEngineerTask.API.Middleware;
 using FullstackSoftwareEngineerTask.API.Utilities;
 using FullstackSoftwareEngineerTask.Application.Common.SharedResources;
+using FullstackSoftwareEngineerTask.Application.Communications;
+using System.Net;
 var builder = WebApplication.CreateBuilder(args);
 var jwtKey = builder.Configuration["JwtSettings:Key"];
 var issuer = builder.Configuration["JwtSettings:Issuer"];
@@ -15,13 +17,33 @@ if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32
     throw new InvalidOperationException("Configure a JWT key of at least 32 bytes, issuer, and audience.");
 JwtSettingsValidator.Validate(builder.Configuration);
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options => options.TokenValidationParameters = new TokenValidationParameters
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
-    ValidateIssuer = true, ValidIssuer = issuer, ValidateAudience = true, ValidAudience = audience,
-    ValidateLifetime = true, ValidateIssuerSigningKey = true, IssuerSigningKey = signingKey,
-    ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.Zero
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true, ValidIssuer = issuer, ValidateAudience = true, ValidAudience = audience,
+        ValidateLifetime = true, ValidateIssuerSigningKey = true, IssuerSigningKey = signingKey,
+        ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.Zero
+    };
+    options.Events = new JwtBearerEvents
+    {
+        OnChallenge = async context =>
+        {
+            context.HandleResponse();
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            context.Response.Headers.WWWAuthenticate = "Bearer";
+            var messages = context.HttpContext.RequestServices
+                .GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<GeneralMessages>>();
+            await context.Response.WriteAsJsonAsync(
+                new GeneralResponse<object>(messages[nameof(GeneralMessages.LoginRequired)], HttpStatusCode.Unauthorized));
+        }
+    };
 });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build());
 builder.Services.AddControllers(options => options.Filters.AddService<FullstackSoftwareEngineerTask.API.ActionFilter.GeneralResponseFilter>());
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -31,13 +53,33 @@ builder.Services.AddSwaggerGen(options =>
     options.AddSecurityRequirement(document => new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("Bearer", document)] = [] });
 });
 builder.Services.AddLocalization();
+var supportedCultures = new[] { "en", "ar" };
+var localizationOptions = new RequestLocalizationOptions()
+    .SetDefaultCulture("en-US")
+    .AddSupportedCultures(supportedCultures)
+    .AddSupportedUICultures(supportedCultures);
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 var app = builder.Build();
+app.UseRequestLocalization(localizationOptions);
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    try
+    {
+        var insertedCount = await scope.ServiceProvider.GetRequiredService<FullstackSoftwareEngineerTask.Infrastructure.Seeding.DatabaseSeeder>().SeedAsync();
+        app.Logger.LogInformation("Database seeding complete; inserted {InsertedCount} artist records.", insertedCount);
+    }
+    catch (Exception exception)
+    {
+        app.Logger.LogWarning(exception, "Database seeding was skipped. Apply the EF Core migrations and restart the API to seed artists.");
+    }
+}
 app.UseMiddleware<ErrorHandlerMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled")) { app.UseSwagger(); app.UseSwaggerUI(o => o.SwaggerEndpoint("/swagger/v1/swagger.json", "FullstackSoftwareEngineerTask-Backend API v1")); }
-app.UseHttpsRedirection();
+if (!app.Environment.IsEnvironment("Testing"))
+    app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
