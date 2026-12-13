@@ -14,7 +14,7 @@ The solution contains five projects:
 
 ## Prerequisites and Setup
 
-- .NET 10 SDK (`global.json` pins `10.0.100` and permits later minor versions).
+- .NET 10 SDK or later; projects target `net10.0`, and CI installs the latest .NET 10 SDK.
 - SQL Server for local API use (Docker Compose instructions follow). Integration tests use SQLite in-memory and do not require SQL Server.
 - `dotnet-ef` 10.0.12 to generate migrations, if needed:
 
@@ -22,7 +22,7 @@ The solution contains five projects:
   dotnet tool install --global dotnet-ef --version 10.0.12
   ```
 
-Set `ConnectionStrings:DefaultConnection`, a `JwtSettings:Key` of at least 32 UTF-8 bytes, `JwtSettings:Issuer`, `JwtSettings:Audience`, `Auth:Username`, and `Auth:Password` in local .NET User Secrets. No login credentials or signing key are checked into the repository. Use separate, rotated credentials in each deployment environment.
+Set `ConnectionStrings:DefaultConnection`, a `JwtSettings:Key` of at least 32 UTF-8 bytes, `JwtSettings:Issuer`, `JwtSettings:Audience`, `Auth:Username`, and `Auth:Password` in local .NET User Secrets. Signing keys and database passwords are not checked into the repository. The hosted reviewer account below is for demo access only; configure separate credentials for local development and every deployment environment.
 
 ```sh
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<sql-server-connection-string>" --project FullstackSoftwareEngineerTask.API
@@ -45,7 +45,7 @@ Use a connection string such as `Server=localhost,1433;Database=FullstackSoftwar
 
 ## Base URL and API Prefix
 
-The launch profile serves `http://localhost:5043` and `https://localhost:7043`; all API routes use the `/api` prefix. Configure a deployed host as the frontend's API base URL ending in `/api`. No live backend URL is configured in this repository, so the deployment owner must supply it.
+The launch profile serves `http://localhost:5043` and `https://localhost:7043`; all API routes use the `/api` prefix. For review, the deployed API is `https://fullstacksoftwareengineertask-backend.runasp.net`; configure the frontend base URL with its `/api` prefix.
 
 Start the API and open Swagger at `https://localhost:7043/swagger` in Development. Swagger is not enabled in production:
 
@@ -60,6 +60,24 @@ dotnet run --project FullstackSoftwareEngineerTask.API
 An unauthenticated or invalid-token request to a protected endpoint returns HTTP 401 with a JSON `GeneralResponse<T>` body: `success: false`, a localized `message`, `status: 401`, `resource: null`, and `resourceCount: 0`. The response retains `WWW-Authenticate: Bearer`.
 
 `GET /api/Auth/Me` requires a Bearer token and returns the authenticated user's name as a plain response object. Login, Artist, Track, DSP, and authorization error responses use the shared `GeneralResponse<T>` envelope. Successful create operations return `201 Created` with a `Location` header when a read route exists for the created resource.
+
+### Reviewer demo account (demo only)
+
+Use this account only to review the hosted demo. It is not for production or local development:
+
+| Username | Password | Use |
+|---|---|---|
+| `farouk` | `admin` | Demo only |
+
+Request a JWT from the deployed API:
+
+```sh
+curl -X POST "https://fullstacksoftwareengineertask-backend.runasp.net/api/Auth/Login" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"farouk","password":"admin"}'
+```
+
+Read `resource.accessToken` from the JSON response and send it as `Authorization: Bearer <token>` to protected endpoints.
 
 ## Localization
 
@@ -90,7 +108,7 @@ Successful and feature-level error responses use `GeneralResponse<T>`. Artist em
 
 Track creation requires a non-empty `artistId` and valid release date before checking the Artist foreign key. `PATCH /api/tracks/{id}/status` requires a status and permits forward transitions Draft → Submitted → Distributed (no reverse transition); distribution submission also moves a Draft track to Submitted.
 
-Track ISRCs must contain exactly 12 characters: a two-letter country code, three-character registrant code, two-digit year, and five-digit designation. Hyphens are not accepted. `TrackInput` validation and its OpenAPI description expose the format. Lists accept `page` and `pageSize` (defaults 1 and 20; maximum page size 100); responses include the returned page's `resourceCount` and `pagination` metadata with total count and pages. Invalid model state and page settings return localized `GeneralResponse<T>` bodies. Unknown routes and missing resource IDs return 404 envelopes. Track creation requires a non-empty `artistId` and valid release date before checking the Artist foreign key. `PATCH /api/tracks/{id}/status` requires a status and permits forward transitions Draft → Submitted → Distributed (no reverse transition); distribution submission also moves a Draft track to Submitted.
+Track ISRCs must contain exactly 12 characters: a two-letter country code, three-character registrant code, two-digit year, and five-digit designation. Hyphens are not accepted. `TrackInput` validation and its OpenAPI description expose the format. Lists accept `page` and `pageSize` (defaults 1 and 20; maximum page size 100); responses include the returned page's `resourceCount` and `pagination` metadata with total count and pages. Invalid model state and page settings return localized `GeneralResponse<T>` bodies. Unknown routes and missing resource IDs return 404 envelopes.
 
 ### Track model
 
@@ -119,6 +137,8 @@ dotnet ef database update --project FullstackSoftwareEngineerTask.Infrastructure
 ```
 
 At API startup, `DatabaseSeeder` idempotently adds three sample artists, nine linked sample tracks, three DSPs (Spotify, Apple Music, and YouTube), and three sample distribution rows for all seeded Distributed tracks when missing. The tracks span Pop, Jazz, Arabic Pop, Electronic, Hip-Hop, Indie, and Classical Fusion, and cover `Draft`, `Submitted`, and `Distributed`. The fresh baseline is 3 Artists, 9 Tracks, 3 DSPs, and 3 TrackDistributions; a repeat run inserts zero existing records. It checks stable IDs and natural keys (Artist email, ISRC, DSP name, and Track/DSP pair), sets audit fields, and does not create or migrate the database. Startup logs insertion counts separately for each entity type. If the schema is unavailable, startup logs that seeding was skipped; apply the migrations separately and restart the API.
+
+To remove known manual-test rows from an existing SQL Server database, first back up the database and inspect `scripts/cleanup-test-data.sql`, then run it against the intended database with `sqlcmd -S <server> -d <database> -E -i scripts/cleanup-test-data.sql` (use `-U` / `-P` or a secure prompt if SQL authentication is required). It deletes only records named `Atomic Test` or `Smoke Artist 6022` and tracks with the placeholder release date `0001-01-01`, along with dependent distributions. Restart the API afterward; `DatabaseSeeder` restores any missing canonical sample data. The script has not been run against a deployed database.
 
 ## Tests
 
